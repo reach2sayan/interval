@@ -14,7 +14,8 @@
     "maintainers": [
         "Sylvain Pion <Sylvain.Pion -at- sophia.inria.fr>",
         "Herve Bronnimann <hbr -at- poly.edu>",
-        "Guillaume Melquiond <guillaume.melquiond -at- ens-lyon.fr>"
+        "Guillaume Melquiond <guillaume.melquiond -at- ens-lyon.fr>",
+        "Sayan Samanta <sayan_samanta -at- alumni.brown.edu>"
     ],
     "cxxstd": "03"
 }
