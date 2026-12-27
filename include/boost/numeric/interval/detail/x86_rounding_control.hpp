@@ -41,12 +41,31 @@ typedef c99_rounding_control x86_rounding_control;
 BOOST_INLINE_CONSTEXPR unsigned short x87_cw_extended =
   x87_ic_affine | x87_pc_64 | x87_reserved | x87_em_all;
 
-struct x86_rounding_control: x86_rounding
+// Restores the control word and, with GCC and Clang, the exception flags.
+struct x86_rounding_control: x86_rounding, x86_x87_restore
 {
-  static void to_nearest()  { set_rounding_mode(x87_cw_extended | x87_rc_nearest); }
-  static void downward()    { set_rounding_mode(x87_cw_extended | x87_rc_down); }
-  static void upward()      { set_rounding_mode(x87_cw_extended | x87_rc_up); }
-  static void toward_zero() { set_rounding_mode(x87_cw_extended | x87_rc_zero); }
+  struct rounding_mode
+  {
+    x86_rounding::rounding_mode x87_cw;
+    unsigned short x87_flags;
+  };
+
+  static void get_rounding_mode(rounding_mode& mode)
+  {
+    x86_rounding::get_rounding_mode(mode.x87_cw);
+    mode.x87_flags = x86_x87_restore::x87_flags_get();
+  }
+
+  static void set_rounding_mode(const rounding_mode& mode)
+  { x86_x87_restore::x87_restore(mode.x87_cw, mode.x87_flags); }
+
+  static void set(const x86_rounding::rounding_mode& cw)
+  { x86_rounding::set_rounding_mode(cw); }
+
+  static void to_nearest()  { set(x87_cw_extended | x87_rc_nearest); }
+  static void downward()    { set(x87_cw_extended | x87_rc_down); }
+  static void upward()      { set(x87_cw_extended | x87_rc_up); }
+  static void toward_zero() { set(x87_cw_extended | x87_rc_zero); }
 };
 #endif // BOOST_NUMERIC_INTERVAL_USE_C99_SUBSYSTEM
 

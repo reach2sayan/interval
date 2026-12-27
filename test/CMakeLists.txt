@@ -68,6 +68,11 @@ if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(powerpc|ppc)")
   boost_test(TYPE run SOURCES rounding_mode.cpp)
 endif()
 
+# x86-only regression test.
+if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64|amd64|x86|i[3-6]86)$")
+  boost_test(TYPE run SOURCES x86_rounding.cpp)
+endif()
+
 # MSVC-only regression test (b2: <build>no <toolset>msvc:<build>yes).
 if(MSVC)
   boost_test(TYPE run SOURCES msvc_x64_flags.cpp)

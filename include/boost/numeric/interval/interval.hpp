@@ -148,12 +148,11 @@ template<class T, class Policies> template<class T1> inline
 interval<T, Policies>::interval(T1 const &v,
   typename boost::enable_if_<boost::is_convertible<T1, T>::value, enabler>::type)
 {
-  if (checking::is_nan(v)) set_empty();
-  else {
-    rounding rnd;
-    low = rnd.conv_down(v);
-    up  = rnd.conv_up  (v);
-  }
+  // v is converted only inside the rounding scope.
+  rounding rnd;
+  low = rnd.conv_down(v);
+  up  = rnd.conv_up  (v);
+  if (checking::is_nan(low)) set_empty();
 }
 
 template<class T, class Policies> template<class T1, class T2> inline
@@ -161,12 +160,10 @@ interval<T, Policies>::interval(T1 const &l, T2 const &u,
   typename boost::enable_if_<boost::is_convertible<T1, T>::value &&
                              boost::is_convertible<T2, T>::value, enabler>::type)
 {
-  if (checking::is_nan(l) || checking::is_nan(u) || !(l <= u)) set_empty();
-  else {
-    rounding rnd;
-    low = rnd.conv_down(l);
-    up  = rnd.conv_up  (u);
-  }
+  rounding rnd;
+  low = rnd.conv_down(l);
+  up  = rnd.conv_up  (u);
+  if (checking::is_nan(low) || checking::is_nan(up) || !(l <= u)) set_empty();
 }
 
 template<class T, class Policies> inline
@@ -213,13 +210,7 @@ template<class T, class Policies> template<class T1> inline
 typename boost::enable_if_<boost::is_convertible<T1, T>::value, interval<T, Policies> &>::type
 interval<T, Policies>::operator=(T1 const &v)
 {
-  if (checking::is_nan(v)) set_empty();
-  else {
-    rounding rnd;
-    low = rnd.conv_down(v);
-    up  = rnd.conv_up  (v);
-  }
-  return *this;
+  return *this = interval(v);
 }
 
 template<class T, class Policies> inline

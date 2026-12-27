@@ -51,6 +51,31 @@ BOOST_INLINE_CONSTEXPR unsigned short x87_ic_affine  = 0x1000;
 // Every bit of the control word, as a _control87 mask: write all of them.
 BOOST_INLINE_CONSTEXPR unsigned short x87_cw_all     = 0xffff;
 
+// x87 status word: exception, stack fault and summary flags; busy (Intel SDM vol. 1, 8.1.3).
+BOOST_INLINE_CONSTEXPR unsigned short x87_flags_mask = 0x00ff;
+BOOST_INLINE_CONSTEXPR unsigned short x87_busy = 0x8000;
+
+// fnstenv image in 32-bit protected mode, in words (Intel SDM vol. 1, 8.1.10).
+BOOST_INLINE_CONSTEXPR int x87_env_words = 14;
+BOOST_INLINE_CONSTEXPR int x87_env_cw = 0;
+BOOST_INLINE_CONSTEXPR int x87_env_sw = 2;
+
+// Sets the control word and the flags of an fnstenv image, and clears busy.
+inline void x87_env_patch(unsigned short* env, unsigned short cw, unsigned short flags)
+{
+  env[x87_env_cw] = cw;
+  env[x87_env_sw] = static_cast<unsigned short>(
+    (env[x87_env_sw] & ~(x87_busy | x87_flags_mask)) | flags);
+}
+
+// For units without x87 flag handling: restoring sets the control word only.
+template<class B> struct x87_restore_none
+{
+  static unsigned short x87_flags_get() { return 0; }
+  static void x87_restore(const typename B::rounding_mode cw, unsigned short)
+  { B::set_rounding_mode(cw); }
+};
+
 } // namespace detail
 } // namespace interval_lib
 } // namespace numeric

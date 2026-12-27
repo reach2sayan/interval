@@ -12,6 +12,8 @@
 #include <boost/type_traits/is_convertible.hpp>
 #include <boost/core/lightweight_test.hpp>
 #include <boost/core/lightweight_test_trait.hpp>
+#include <exception>
+#include <limits>
 #include <string>
 
 typedef boost::numeric::interval<double> I;
@@ -157,6 +159,19 @@ void test_assignment() {
   BOOST_TEST_EQ(a.upper(), static_cast<double>(x.upper()));
 }
 
+// If the checking policy throws, the old value stays.
+void test_failed_assignment() {
+  using namespace boost::numeric::interval_lib;
+  boost::numeric::interval<double, policies<rounded_math<double>,
+    checking_catch_nan<double, checking_base<double> > > > x(1., 2.);
+  bool thrown = false;
+  try { x = std::numeric_limits<float>::quiet_NaN(); }
+  catch (std::exception const&) { thrown = true; }
+  BOOST_TEST(thrown);
+  BOOST_TEST_EQ(x.lower(), 1.);
+  BOOST_TEST_EQ(x.upper(), 2.);
+}
+
 void test_interval_conversion() {
   // same base type, different policies: the bounds are copied
   N n(1., 2.);
@@ -212,6 +227,7 @@ int main() {
   test_overload();
   test_constructors();
   test_assignment();
+  test_failed_assignment();
   test_interval_conversion();
   test_explicit_conversion();
   return boost::report_errors();

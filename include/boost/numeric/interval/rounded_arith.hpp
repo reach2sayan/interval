@@ -190,7 +190,8 @@ struct rounded_arith_std: Rounding {
   T sub_up  (const T& x, const T& y) { BOOST_UP(detail::reload_operand(x) - y); }
   T mul_up  (const T& x, const T& y) { BOOST_UP(detail::reload_operand(x) * y); }
   T div_up  (const T& x, const T& y) { BOOST_UP(detail::reload_operand(x) / y); }
-  T median(const T& x, const T& y) { BOOST_NR(detail::median_aux(x, y)); }
+  T median(const T& x, const T& y)
+  { BOOST_NR(detail::median_aux(detail::reload_operand(x), detail::reload_operand(y))); }
   T sqrt_down(const T& x)
   { BOOST_DN(detail::sqrt_rounded(detail::reload_operand(x))); }
   T sqrt_up  (const T& x)
@@ -243,7 +244,8 @@ struct rounded_arith_opp: Rounding {
   T sub_up  (const T& x, const T& y) { BOOST_UP(detail::reload_operand(x) - y); }
   T mul_up  (const T& x, const T& y) { BOOST_UP(detail::reload_operand(x) * y); }
   T div_up  (const T& x, const T& y) { BOOST_UP(detail::reload_operand(x) / y); }
-  T median  (const T& x, const T& y) { BOOST_NR(detail::median_aux(x, y)); }
+  T median  (const T& x, const T& y)
+  { BOOST_NR(detail::median_aux(detail::reload_operand(x), detail::reload_operand(y))); }
   T sqrt_down(const T& x)
   { BOOST_DN(detail::sqrt_rounded(detail::reload_operand(x))); }
   T sqrt_up  (const T& x)
