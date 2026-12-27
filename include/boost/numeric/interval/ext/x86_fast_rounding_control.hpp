@@ -33,40 +33,28 @@ BOOST_INLINE_CONSTEXPR unsigned short x87_cw_f = x87_cw_base | x87_pc_24;
 BOOST_INLINE_CONSTEXPR unsigned short x87_cw_d = x87_cw_base | x87_pc_53;
 BOOST_INLINE_CONSTEXPR unsigned short x87_cw_l = x87_cw_base | x87_pc_64;
 
+// Sets both units as x86_rounding_control does, with the x87 precision in cw.
+template<unsigned short cw>
+struct x86_fast_rounding: x86_rounding_control
+{
+  static void to_nearest()  { set(cw | x87_rc_nearest); }
+  static void downward()    { set(cw | x87_rc_down); }
+  static void upward()      { set(cw | x87_rc_up); }
+  static void toward_zero() { set(cw | x87_rc_zero); }
+  template<class T> static const T& force_rounding(const T& r) { return r; }
+};
+
 } // namespace detail
 
 template<class T>
 struct x86_fast_rounding_control;
 
 template<>
-struct x86_fast_rounding_control<float>: detail::x86_rounding
-{
-  static void to_nearest()  { set_rounding_mode(detail::x87_cw_f | detail::x87_rc_nearest); }
-  static void downward()    { set_rounding_mode(detail::x87_cw_f | detail::x87_rc_down); }
-  static void upward()      { set_rounding_mode(detail::x87_cw_f | detail::x87_rc_up); }
-  static void toward_zero() { set_rounding_mode(detail::x87_cw_f | detail::x87_rc_zero); }
-  static const float& force_rounding(const float& r) { return r; }
-};
-
+struct x86_fast_rounding_control<float>: detail::x86_fast_rounding<detail::x87_cw_f> {};
 template<>
-struct x86_fast_rounding_control<double>: detail::x86_rounding
-{
-  static void to_nearest()  { set_rounding_mode(detail::x87_cw_d | detail::x87_rc_nearest); }
-  static void downward()    { set_rounding_mode(detail::x87_cw_d | detail::x87_rc_down); }
-  static void upward()      { set_rounding_mode(detail::x87_cw_d | detail::x87_rc_up); }
-  static void toward_zero() { set_rounding_mode(detail::x87_cw_d | detail::x87_rc_zero); }
-  static const double& force_rounding(const double& r) { return r; }
-};
-
+struct x86_fast_rounding_control<double>: detail::x86_fast_rounding<detail::x87_cw_d> {};
 template<>
-struct x86_fast_rounding_control<long double>: detail::x86_rounding
-{
-  static void to_nearest()  { set_rounding_mode(detail::x87_cw_l | detail::x87_rc_nearest); }
-  static void downward()    { set_rounding_mode(detail::x87_cw_l | detail::x87_rc_down); }
-  static void upward()      { set_rounding_mode(detail::x87_cw_l | detail::x87_rc_up); }
-  static void toward_zero() { set_rounding_mode(detail::x87_cw_l | detail::x87_rc_zero); }
-  static const long double& force_rounding(const long double& r) { return r; }
-};
+struct x86_fast_rounding_control<long double>: detail::x86_fast_rounding<detail::x87_cw_l> {};
 
 } // namespace interval_lib
 } // namespace numeric

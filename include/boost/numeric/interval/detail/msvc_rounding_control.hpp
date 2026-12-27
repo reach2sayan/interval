@@ -17,6 +17,7 @@
 
 #include <float.h>      // MSVC rounding control
 #include <boost/numeric/interval/detail/x86_common.hpp>
+#include <xmmintrin.h>  // MXCSR
 
 // Although the function is called _control87, it seems to work for
 // other FPUs too, so it does not have to be changed to _controlfp.
@@ -105,6 +106,54 @@ struct x86_rounding
   }
   static double to_int(const double& x) { return rint(x); }
 };
+
+#if defined(_M_IX86)
+struct x87_restore_asm
+{
+  static unsigned short x87_flags_get()
+  {
+    unsigned short s;
+    __asm { fnstsw s }
+    return s & x87_flags_mask;
+  }
+
+  // Loads the control word and the flags together, so that no flag raised
+  // inside is pending while cw unmasks it (it would trap).
+  static void x87_restore(const x86_rounding::rounding_mode cw, unsigned short flags)
+  {
+    unsigned short env[x87_env_words];
+    __asm { fnstenv env }
+    x87_env_patch(env, cw, flags);
+    __asm { fldenv env }
+  }
+};
+typedef x87_restore_asm x86_x87_restore;
+
+// Inline asm: clang-cl rejects the intrinsics under /arch:IA32.  MXCSR is
+// set there too, since _control87 reads it along with the x87 word.
+struct mxcsr_asm
+{
+  static unsigned mxcsr_get()
+  {
+    unsigned r;
+    __asm { stmxcsr r }
+    return r;
+  }
+
+  static void mxcsr_set(unsigned r) { __asm { ldmxcsr r } }
+};
+typedef mxcsr_asm x86_mxcsr;
+#else
+// No x87 arithmetic on x64.
+typedef x87_restore_none<x86_rounding> x86_x87_restore;
+
+struct mxcsr_intrinsics
+{
+  static unsigned mxcsr_get() { return _mm_getcsr(); }
+  static void mxcsr_set(unsigned r) { _mm_setcsr(r); }
+};
+typedef mxcsr_intrinsics x86_mxcsr;
+#endif
 
 } // namespace detail
 } // namespace interval_lib

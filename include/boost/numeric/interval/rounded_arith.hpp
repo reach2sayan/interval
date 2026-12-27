@@ -12,6 +12,7 @@
 
 #include <boost/numeric/interval/rounding.hpp>
 #include <boost/numeric/interval/detail/bugs.hpp>
+#include <boost/numeric/interval/detail/value_barrier.hpp>
 #include <boost/config/no_tr1/cmath.hpp>
 #include <boost/limits.hpp>
 #include <boost/type_traits/integral_constant.hpp>
@@ -31,7 +32,7 @@ template<class T> struct has_exact_floor: boost::is_floating_point<T> {};
 
 namespace detail {
 
-// Read a floating operand back through a volatile object. The compiler does
+// Read a floating operand back through value_barrier. The compiler does
 // not see a rounding-mode change as a dependency, so it may compute the same
 // expression once for both ends of an interval (GCC bug 34678); reading one
 // operand afresh after the mode change makes each evaluation depend on a
@@ -63,26 +64,33 @@ reload_operand(const T& x)
   return reload_operand(y, boost::integral_constant<bool,
     std::numeric_limits<U>::is_integer>());
 }
-inline float reload_operand(const float& x)
-{ volatile float v = x; return v; }
-inline double reload_operand(const double& x)
-{ volatile double v = x; return v; }
-inline long double reload_operand(const long double& x)
-{ volatile long double v = x; return v; }
+inline float reload_operand(const float& x) { return value_barrier(x); }
+inline double reload_operand(const double& x) { return value_barrier(x); }
+inline long double reload_operand(const long double& x) { return value_barrier(x); }
 
 // How rounded_arith_opp::conv_down converts U to T.  For a signed U, -v
 // overflows only at the minimum of a two's complement type; for an
 // unsigned U, -v wraps.
-enum conv_kinds { conv_not_integer, conv_exact, conv_signed, conv_unsigned };
+enum conv_kinds { conv_not_integer, conv_narrow, conv_exact, conv_signed, conv_unsigned };
 template<class T, class U> struct conv_kind {
   typedef std::numeric_limits<T> lt;
   typedef std::numeric_limits<typename boost::remove_cv<U>::type> lu;
-  static const conv_kinds value = !lu::is_integer ? conv_not_integer
+  static const conv_kinds value =
+    boost::is_floating_point<T>::value && boost::is_floating_point<U>::value
+      && lu::digits > lt::digits ? conv_narrow
+    : !lu::is_integer ? conv_not_integer
     : lt::is_specialized && lt::radix == 2 && lu::digits <= lt::digits ? conv_exact
     : lu::is_signed ? conv_signed : conv_unsigned;
 };
 template<conv_kinds K> struct conv_tag
   : boost::integral_constant<conv_kinds, K> {};
+
+// A narrowing conversion may run on another unit than T, so correct its result
+// instead of relying on the rounding mode.
+template<class T, class U> inline T narrow_down(const U& v)
+{ const T t = value_barrier(static_cast<T>(v)); return t > v ? std::nextafter(t, -std::numeric_limits<T>::infinity()) : t; }
+template<class T, class U> inline T narrow_up(const U& v)
+{ const T t = value_barrier(static_cast<T>(v)); return t < v ? std::nextafter(t, std::numeric_limits<T>::infinity()) : t; }
 
 // Square root in the current rounding mode.  The sqrt of the 32-bit
 // Microsoft runtime rounds to nearest whatever the mode, so use the square
@@ -191,8 +199,16 @@ struct rounded_arith_std: Rounding {
 # define BOOST_NR(EXPR) this->to_nearest(); return this->force_rounding(EXPR)
 # define BOOST_UP(EXPR) this->upward();     return this->force_rounding(EXPR)
   void init() { }
-  template<class U> T conv_down(U const &v) { BOOST_DN(detail::reload_operand(v)); }
-  template<class U> T conv_up  (U const &v) { BOOST_UP(detail::reload_operand(v)); }
+  template<class U> T conv_down(U const &v)
+  { return conv_down(v, detail::conv_tag<detail::conv_kind<T, U>::value>()); }
+  template<class U> T conv_down(U const &v, detail::conv_tag<detail::conv_narrow>)
+  { return detail::narrow_down<T>(v); }
+  template<class U, class Tag> T conv_down(U const &v, Tag) { BOOST_DN(detail::reload_operand(v)); }
+  template<class U> T conv_up  (U const &v)
+  { return conv_up(v, detail::conv_tag<detail::conv_kind<T, U>::value>()); }
+  template<class U> T conv_up  (U const &v, detail::conv_tag<detail::conv_narrow>)
+  { return detail::narrow_up<T>(v); }
+  template<class U, class Tag> T conv_up  (U const &v, Tag) { BOOST_UP(detail::reload_operand(v)); }
   T add_down(const T& x, const T& y) { BOOST_DN(detail::reload_operand(x) + y); }
   T sub_down(const T& x, const T& y) { BOOST_DN(detail::reload_operand(x) - y); }
   T mul_down(const T& x, const T& y) { BOOST_DN(detail::reload_operand(x) * y); }
@@ -245,7 +261,7 @@ struct rounded_arith_opp: Rounding {
   template<class U> T conv_down(U const &v)
   { return conv_down(v, detail::conv_tag<detail::conv_kind<T, U>::value>()); }
   template<class U> T conv_down(U const &v, detail::conv_tag<detail::conv_not_integer>)
-  { BOOST_UP_NEG(-v); }
+  { BOOST_UP_NEG(-detail::reload_operand(v)); }
   template<class U> T conv_down(U const &v, detail::conv_tag<detail::conv_exact>)
   { return static_cast<T>(v); }
   template<class U> T conv_down(U const &v, detail::conv_tag<detail::conv_signed>)
@@ -255,11 +271,18 @@ struct rounded_arith_opp: Rounding {
     // nothing when unbounded (cpp_int returns 0 for both).
     if (lv::is_bounded && (lv::min)() < -(lv::max)() && v == (lv::min)())
       return conv_down(v, detail::conv_tag<detail::conv_unsigned>());
-    BOOST_UP_NEG(-v);
+    BOOST_UP_NEG(-detail::reload_operand(v));
   }
   template<class U> T conv_down(U const &v, detail::conv_tag<detail::conv_unsigned>)
   { BOOST_DN(detail::reload_operand(v)); }
-  template<class U> T conv_up  (U const &v) { BOOST_UP(v); }
+  template<class U> T conv_down(U const &v, detail::conv_tag<detail::conv_narrow>)
+  { return detail::narrow_down<T>(v); }
+  template<class U> T conv_up  (U const &v)
+  { return conv_up(v, detail::conv_tag<detail::conv_kind<T, U>::value>()); }
+  template<class U> T conv_up  (U const &v, detail::conv_tag<detail::conv_narrow>)
+  { return detail::narrow_up<T>(v); }
+  template<class U, class Tag> T conv_up  (U const &v, Tag)
+  { BOOST_UP(detail::reload_operand(v)); }
   T add_down(const T& x, const T& y) { BOOST_UP_NEG((-detail::reload_operand(x)) - y); }
   T sub_down(const T& x, const T& y) { BOOST_UP_NEG(detail::reload_operand(y) - x); }
   T mul_down(const T& x, const T& y) { BOOST_UP_NEG(detail::reload_operand(x) * (-y)); }

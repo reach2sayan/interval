@@ -19,6 +19,8 @@
 #  error This header only works on x86 CPUs.
 #endif
 
+#include <boost/numeric/interval/detail/x86_common.hpp>
+
 namespace boost {
 namespace numeric {
 namespace interval_lib {
@@ -44,6 +46,63 @@ struct x86_rounding
     return r_;
   }
 };
+
+struct x87_restore_asm
+{
+  static unsigned short x87_flags_get()
+  {
+    unsigned short s;
+    __asm__ __volatile__ ("fnstsw %0" : "=m"(s) : : "memory");
+    return s & x87_flags_mask;
+  }
+
+  // Loads the control word and the flags together, so that no flag raised
+  // inside is pending while cw unmasks it (it would trap).
+  static void x87_restore(const x86_rounding::rounding_mode& cw, unsigned short flags)
+  {
+    if (x87_flags_get() == flags) {
+      x86_rounding::set_rounding_mode(cw);
+      return;
+    }
+    if (flags == 0) {
+      __asm__ __volatile__ ("fnclex\n\tfldcw %0" : : "m"(cw) : "memory");
+      return;
+    }
+    struct { unsigned short w[x87_env_words]; } env;  // GCC < 4.8 rejects an array "m"
+    __asm__ __volatile__ ("fnstenv %0" : "=m"(env));
+    x87_env_patch(env.w, cw, flags);
+    __asm__ __volatile__ ("fldenv %0" : : "m"(env) : "memory");
+  }
+};
+typedef x87_restore_asm x86_x87_restore;
+
+struct mxcsr_asm
+{
+  // A 32-bit CPU may lack SSE, whatever the compiler flags say.
+  static bool present()
+  {
+#if defined(__x86_64__)
+    return true;
+#else
+    return __builtin_cpu_supports("sse");
+#endif
+  }
+
+  static unsigned mxcsr_get()
+  {
+    unsigned r = 0;
+    if (present())
+      __asm__ __volatile__ ("stmxcsr %0" : "=m"(r));
+    return r;
+  }
+
+  static void mxcsr_set(unsigned r)
+  {
+    if (present())
+      __asm__ __volatile__ ("ldmxcsr %0" : : "m"(r) : "memory");
+  }
+};
+typedef mxcsr_asm x86_mxcsr;
 
 } // namespace detail
 } // namespace interval_lib

@@ -50,6 +50,10 @@ struct x86_rounding
   static double to_int(const double& x) { return rint(x); }
 };
 
+// No SSE arithmetic.  The x87 flags raised inside are handed back.
+typedef x87_restore_none<x86_rounding> x86_x87_restore;
+typedef mxcsr_none x86_mxcsr;
+
 } // namespace detail
 } // namespace interval_lib
 } // namespace numeric
