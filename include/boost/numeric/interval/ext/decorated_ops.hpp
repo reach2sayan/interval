@@ -21,15 +21,16 @@ namespace decorations {
 
 /*
  * Domain policies: where an operation is defined and, where defined, continuous.
- * always_* say what holds for every nonempty input.
+ * always_* say what holds for every nonempty input. y is the result for x.
  */
 
 struct continuous_everywhere
 {
   using always_defined = std::true_type;
   using always_continuous = std::true_type;
-  template<class... X> static constexpr bool defined(X const&...) { return true; }
-  // of f restricted to x, given the result y
+  template<class Y, class... X>
+  static constexpr bool defined(Y const&, X const&...) { return true; }
+  // of f restricted to x
   template<class Y, class... X>
   static constexpr bool continuous(Y const&, X const&...) { return true; }
   // whether f, continuous on x alone, has a jump at a point of x
@@ -40,30 +41,47 @@ struct continuous_everywhere
 struct nonnegative: continuous_everywhere
 {
   using always_defined = std::false_type;
-  template<class T, class Policies>
-  static bool defined(interval<T, Policies> const& x)
-  { return !(x.lower() < 0); }
+  template<class I> static bool defined(I const&, I const& x) { return !(x.lower() < 0); }
+};
+
+struct positive: nonnegative
+{
+  template<class I> static bool defined(I const&, I const& x) { return x.lower() > 0; }
+};
+
+struct at_least_one: nonnegative
+{
+  template<class I> static bool defined(I const&, I const& x) { return x.lower() >= 1; }
+};
+
+struct within_one: nonnegative
+{
+  template<class I> static bool defined(I const&, I const& x)
+  { return x.lower() >= -1 && x.upper() <= 1; }
+};
+
+// The result is unbounded if x may contain a pole.
+struct no_poles: nonnegative
+{
+  template<class I> static bool defined(I const& y, I const&) { return detail::is_bounded(y); }
 };
 
 struct nonzero_divisor: continuous_everywhere
 {
   using always_defined = std::false_type;
-  template<class T, class Policies>
-  static bool defined(interval<T, Policies> const& y)
-  { return !zero_in(y); }
-  template<class T, class Policies>
-  static bool defined(interval<T, Policies> const&, interval<T, Policies> const& y)
-  { return !zero_in(y); }
+  template<class I> static bool defined(I const&, I const& x) { return !zero_in(x); }
+  template<class I> static bool defined(I const&, I const&, I const& d) { return !zero_in(d); }
 };
 
 // Not an extension of a point function (5.7.1).
 struct no_point_function: continuous_everywhere
 {
   using always_defined = std::false_type;
-  template<class... X> static constexpr bool defined(X const&...) { return false; }
+  template<class Y, class... X>
+  static constexpr bool defined(Y const&, X const&...) { return false; }
 };
 
-// Step functions. y is the result for x: f is continuous on x alone if y is one number.
+// Step functions: f is continuous on x alone if y is one number.
 struct steps_at_zero: continuous_everywhere
 {
   using always_continuous = std::false_type;
@@ -122,8 +140,8 @@ template<class Tag, class Domain, class Range> struct condition;
 template<class Domain, class Range> struct condition<def_dec_t, Domain, Range>
 {
   using always = typename Domain::always_defined;
-  template<class Y, class... X> static bool holds(Y const&, X const&... x)
-  { return none_empty(x...) && Domain::defined(x...); }
+  template<class Y, class... X> static bool holds(Y const& y, X const&... x)
+  { return none_empty(x...) && Domain::defined(y, x...); }
 };
 
 template<class Domain, class Range> struct condition<dac_dec_t, Domain, Range>
@@ -246,6 +264,20 @@ BOOST_NUMERIC_INTERVAL_new_func(round_ties_to_even, numeric::round_ties_to_even,
                                 steps_at_half_integers, stays_bounded)
 BOOST_NUMERIC_INTERVAL_new_func(round_ties_to_away, numeric::round_ties_to_away,
                                 steps_at_half_integers, stays_bounded)
+BOOST_NUMERIC_INTERVAL_new_func(exp, numeric::exp, continuous_everywhere, may_overflow)
+BOOST_NUMERIC_INTERVAL_new_func(log, numeric::log, positive, may_overflow)
+BOOST_NUMERIC_INTERVAL_new_func(sin, numeric::sin, continuous_everywhere, stays_bounded)
+BOOST_NUMERIC_INTERVAL_new_func(cos, numeric::cos, continuous_everywhere, stays_bounded)
+BOOST_NUMERIC_INTERVAL_new_func(tan, numeric::tan, no_poles, may_overflow)
+BOOST_NUMERIC_INTERVAL_new_func(asin, numeric::asin, within_one, stays_bounded)
+BOOST_NUMERIC_INTERVAL_new_func(acos, numeric::acos, within_one, stays_bounded)
+BOOST_NUMERIC_INTERVAL_new_func(atan, numeric::atan, continuous_everywhere, stays_bounded)
+BOOST_NUMERIC_INTERVAL_new_func(sinh, numeric::sinh, continuous_everywhere, may_overflow)
+BOOST_NUMERIC_INTERVAL_new_func(cosh, numeric::cosh, continuous_everywhere, may_overflow)
+BOOST_NUMERIC_INTERVAL_new_func(tanh, numeric::tanh, continuous_everywhere, stays_bounded)
+BOOST_NUMERIC_INTERVAL_new_func(asinh, numeric::asinh, continuous_everywhere, stays_bounded)
+BOOST_NUMERIC_INTERVAL_new_func(acosh, numeric::acosh, at_least_one, may_overflow)
+BOOST_NUMERIC_INTERVAL_new_func(atanh, numeric::atanh, no_poles, may_overflow)
 #undef BOOST_NUMERIC_INTERVAL_new_func
 
 #define BOOST_NUMERIC_INTERVAL_new_func(name, f, Domain, Range) \

@@ -245,6 +245,24 @@ int main()
               [](double x) { return double(x - std::remainder(x, 1.0)); });
   check_steps(__LINE__, [](Any const& x) { return round_ties_to_away(x); },
               [](double x) { return double(x < 0 ? std::ceil(x - 0.5) : std::floor(x + 0.5)); });
+  // the ends of the domains
+  double const below_one = 1 - DBL_EPSILON / 2;
+  auto const decoration_of = [](Any const& x) { return decoration_part(x); };
+  BOOST_TEST(decoration_of(log(dec(DBL_MIN, 1))) == com && decoration_of(log(dec(0, 1))) == trv);
+  BOOST_TEST(decoration_of(log(dec(1, oo))) == dac && decoration_of(acosh(dec(1, 2))) == com);
+  BOOST_TEST(decoration_of(acosh(dec(below_one, 2))) == trv);
+  BOOST_TEST(decoration_of(asin(dec(-1, 1))) == com && decoration_of(acos(dec(-1, 1))) == com);
+  BOOST_TEST(decoration_of(asin(dec(-1, 1 + DBL_EPSILON))) == trv);
+  BOOST_TEST(decoration_of(atanh(dec(-below_one, below_one))) == com);
+  BOOST_TEST(decoration_of(atanh(dec(0, 1))) == trv && decoration_of(atanh(dec(-1, 0))) == trv);
+  // tan has a pole in [1.5, 1.6] and in [1.6, 4.8], but none in [1.6, 4.7]
+  BOOST_TEST(decoration_of(tan(dec(1.5, 1.6))) == trv && decoration_of(tan(dec(1.6, 4.8))) == trv);
+  BOOST_TEST(decoration_of(tan(dec(1.6, 4.7))) == com && decoration_of(tan(dec(0, oo))) == trv);
+  BOOST_TEST(decoration_of(exp(dec(0, 1000))) == dac && decoration_of(sin(dec(0, oo))) == dac);
+  BOOST_TEST(is<Com>(sin(c)) && is<Com>(cos(c)) && is<Com>(atan(c)) && is<Com>(tanh(c)));
+  BOOST_TEST(is<Com>(asinh(c)) && is<Dac>(exp(c)) && is<Dac>(sinh(c)) && is<Dac>(cosh(c)));
+  BOOST_TEST(is<Trv>(log(c)) && is<Trv>(tan(c)) && is<Trv>(asin(c)) && is<Trv>(atanh(c)));
+
   // next to a jump, but not on it
   CHECK(sign(dec(DBL_MIN, 1)), 1, 1, com);
   CHECK(round_ties_to_even(dec(1, 1.5 - DBL_EPSILON)), 1, 1, com);

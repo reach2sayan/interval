@@ -88,7 +88,8 @@ void require(bool ok, char const* what, datum const& x, datum const& y)
  * Expected decoration, 5.2 and 5.6
  */
 
-enum kind { everywhere, square_root, quotient, reciprocal, set_operation };
+enum kind { everywhere, square_root, quotient, reciprocal, set_operation,
+            logarithm, inverse_sine, area_cosine, area_tangent, tangent };
 
 int expected(kind k, datum const& x, datum const& y, bool unary, I const& r)
 {
@@ -99,6 +100,12 @@ int expected(kind k, datum const& x, datum const& y, bool unary, I const& r)
   if (x.empty() || (!unary && y.empty())) local = 4;      // (5): x must be nonempty
   if (k == square_root && x.lo < 0) local = 4;            // Table 4.1: [0, oo)
   if ((k == quotient || k == reciprocal) && divisor.lo <= 0 && divisor.hi >= 0) local = 4;
+  if (k == logarithm && x.lo <= 0) local = 4;             // (0, oo)
+  if (k == inverse_sine && !(x.lo >= -1 && x.hi <= 1)) local = 4;
+  if (k == area_cosine && x.lo < 1) local = 4;            // [1, oo)
+  if (k == area_tangent && !(x.lo > -1 && x.hi < 1)) local = 4;
+  // of the datums, only [-1, 1] and its parts are certain to be free of poles
+  if (k == tangent && !(x.lo >= -1 && x.hi <= 1) && !(x.lo == x.hi && x.hi == 4)) local = 4;
   bool const bounded = x.bounded() && (unary || y.bounded()) &&
                        r.lower() > -oo && r.upper() < oo;
   if (local == 16 && !bounded) local = 12;                // (5): com needs bounded x and f(x)
@@ -143,6 +150,20 @@ UNARY(op_abs, everywhere, abs(x))
 UNARY(op_square, everywhere, square(x))
 UNARY(op_sqrt, square_root, sqrt(x))
 UNARY(op_inverse, reciprocal, multiplicative_inverse(x))
+UNARY(op_exp, everywhere, exp(x))
+UNARY(op_log, logarithm, log(x))
+UNARY(op_sin, everywhere, sin(x))
+UNARY(op_cos, everywhere, cos(x))
+UNARY(op_tan, tangent, tan(x))
+UNARY(op_asin, inverse_sine, asin(x))
+UNARY(op_acos, inverse_sine, acos(x))
+UNARY(op_atan, everywhere, atan(x))
+UNARY(op_sinh, everywhere, sinh(x))
+UNARY(op_cosh, everywhere, cosh(x))
+UNARY(op_tanh, everywhere, tanh(x))
+UNARY(op_asinh, everywhere, asinh(x))
+UNARY(op_acosh, area_cosine, acosh(x))
+UNARY(op_atanh, area_tangent, atanh(x))
 BINARY(op_add, everywhere, x + y)
 BINARY(op_sub, everywhere, x - y)
 BINARY(op_mul, everywhere, x * y)
@@ -346,6 +367,20 @@ int main()
   run_unary<op_square>(all);
   run_unary<op_sqrt>(all);
   run_unary<op_inverse>(all);
+  run_unary<op_exp>(all);
+  run_unary<op_log>(all);
+  run_unary<op_sin>(all);
+  run_unary<op_cos>(all);
+  run_unary<op_tan>(all);
+  run_unary<op_asin>(all);
+  run_unary<op_acos>(all);
+  run_unary<op_atan>(all);
+  run_unary<op_sinh>(all);
+  run_unary<op_cosh>(all);
+  run_unary<op_tanh>(all);
+  run_unary<op_asinh>(all);
+  run_unary<op_acosh>(all);
+  run_unary<op_atanh>(all);
   run_binary<op_add>(all);
   run_binary<op_sub>(all);
   run_binary<op_mul>(all);
