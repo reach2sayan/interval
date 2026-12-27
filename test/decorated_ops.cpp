@@ -212,10 +212,10 @@ int main()
         2, 2.4142135623730954, com);
 
   // each layer adds one level to the one it wraps
-  using L0 = trv_layer<continuous_everywhere, stays_bounded>;
-  using L1 = def_layer<L0>;
-  using L2 = dac_layer<L1>;
-  using L3 = com_layer<L2>;
+  using L0 = layer<trv_dec_t, continuous_everywhere, stays_bounded>;
+  using L1 = layer<def_dec_t, continuous_everywhere, stays_bounded>;
+  using L2 = layer<dac_dec_t, continuous_everywhere, stays_bounded>;
+  using L3 = layer<com_dec_t, continuous_everywhere, stays_bounded>;
   I const b(1, 2);
   detail::function_of<I, I> const id = [](I const& x) { return x; };
   BOOST_TEST(decoration_part(L0::apply(id, b)) == trv);

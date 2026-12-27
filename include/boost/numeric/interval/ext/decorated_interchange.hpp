@@ -73,12 +73,15 @@ template<endian::order Order, class I> I from_octets(bare_octets const& from)
 {
   double const l = endian::endian_load<double, 8, Order>(from.data());
   double const u = endian::endian_load<double, 8, Order>(from.data() + 8);
-  if (detail::is_interval_pair(l, u)) {
+  if (detail::is_interval_pair(l, u))
+  {
     detail::check_zeros<I>(l, u);
     return I(l, u);
   }
-  if (!detail::is_empty_pair(l, u))
+  else if (!detail::is_empty_pair(l, u))
+  {
     detail::signal<typename I::traits_type>(invalid_operand);
+  }
   return I::empty();
 }
 
@@ -87,14 +90,21 @@ template<endian::order Order, class I> decorated<I> from_octets(decorated_octets
 {
   double const l = endian::endian_load<double, 8, Order>(from.data());
   double const u = endian::endian_load<double, 8, Order>(from.data() + 8);
-  if (detail::is_decoration(from[16])) {
+  if (detail::is_decoration(from[16]))
+  {
     decoration const d = static_cast<decoration>(from[16]);
-    if (d == decoration::ill) {
+    if (d == decoration::ill)
+    {
       if (l != l && u != u)
+      {
         return make_nai<I>();
-    } else if (detail::is_empty_pair(l, u) || detail::is_interval_pair(l, u)) {
+      }
+    }
+    else if (detail::is_empty_pair(l, u) || detail::is_interval_pair(l, u))
+    {
       decorated<I> const x = set_dec(l <= u ? I(l, u) : I::empty(), d);
-      if (decoration_part(x) == d) { // set_dec changes a forbidden pair
+      if (decoration_part(x) == d)
+      { // set_dec changes a forbidden pair
         detail::check_zeros<I>(l, u);
         return x;
       }

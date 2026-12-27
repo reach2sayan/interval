@@ -40,7 +40,10 @@ template<class T> constexpr bool less_or_same_infinity(T x, T y)
 
 template<class T, class Policies> T inf(interval<T, Policies> const& x)
 {
-  if (numeric::empty(x)) return detail::infinity<T>();
+  if (numeric::empty(x))
+  {
+    return detail::infinity<T>();
+  }
   return x.lower() == 0 ? -T(0) : x.lower();
 }
 
@@ -58,9 +61,9 @@ template<class T, class Policies> bool is_entire(interval<T, Policies> const& x)
 template<class T, class Policies> T mid(interval<T, Policies> const& x)
 {
   if (numeric::empty(x)) return detail::nan<T>();
-  if (is_entire(x)) return T(0);
-  if (x.lower() == -detail::infinity<T>()) return -(std::numeric_limits<T>::max)();
-  if (x.upper() == detail::infinity<T>()) return (std::numeric_limits<T>::max)();
+  else if (is_entire(x)) return T(0);
+  else if (x.lower() == -detail::infinity<T>()) return -(std::numeric_limits<T>::max)();
+  else if (x.upper() == detail::infinity<T>()) return (std::numeric_limits<T>::max)();
   return detail::plus_zero(numeric::median(x));
 }
 
@@ -107,7 +110,7 @@ namespace detail {
 
 inline bool any_nai() { return false; }
 template<class T, class Policies, class B, class... X>
-bool any_nai(decorated<interval<T, Policies>, B> const& x, X const&... y)
+bool any_nai(dec_interval<T, Policies, B> const& x, X const&... y)
 {
   return is_nai(x) || any_nai(y...);
 }
@@ -115,7 +118,7 @@ bool any_nai(decorated<interval<T, Policies>, B> const& x, X const&... y)
 template<class R, class T, class Policies, class... B>
 R undecorate(R on_nai,
              bare_query<R, interval<T, Policies>, B...> f,
-             decorated<interval<T, Policies>, B> const&... x)
+             dec_interval<T, Policies, B> const&... x)
 {
   return any_nai(x...) ? on_nai : f(access::bare(x)...);
 }
@@ -123,60 +126,84 @@ R undecorate(R on_nai,
 } // namespace detail
 
 template<class T, class Policies, class B>
-T inf(decorated<interval<T, Policies>, B> const& x)
-{ return detail::undecorate(detail::nan<T>(), decorations::inf, x); }
+T inf(dec_interval<T, Policies, B> const& x)
+{
+  return detail::undecorate(detail::nan<T>(), decorations::inf, x);
+}
 
 template<class T, class Policies, class B>
-T sup(decorated<interval<T, Policies>, B> const& x)
-{ return detail::undecorate(detail::nan<T>(), decorations::sup, x); }
+T sup(dec_interval<T, Policies, B> const& x)
+{
+  return detail::undecorate(detail::nan<T>(), decorations::sup, x);
+}
 
 template<class T, class Policies, class B>
-T mid(decorated<interval<T, Policies>, B> const& x)
-{ return detail::undecorate(detail::nan<T>(), decorations::mid, x); }
+T mid(dec_interval<T, Policies, B> const& x)
+{
+  return detail::undecorate(detail::nan<T>(), decorations::mid, x);
+}
 
 template<class T, class Policies, class B>
-T rad(decorated<interval<T, Policies>, B> const& x)
-{ return detail::undecorate(detail::nan<T>(), decorations::rad, x); }
+T rad(dec_interval<T, Policies, B> const& x)
+{
+  return detail::undecorate(detail::nan<T>(), decorations::rad, x);
+}
 
 template<class T, class Policies, class B>
-T wid(decorated<interval<T, Policies>, B> const& x)
-{ return detail::undecorate(detail::nan<T>(), decorations::wid, x); }
+T wid(dec_interval<T, Policies, B> const& x)
+{
+  return detail::undecorate(detail::nan<T>(), decorations::wid, x);
+}
 
 template<class T, class Policies, class B>
-T mag(decorated<interval<T, Policies>, B> const& x)
-{ return detail::undecorate(detail::nan<T>(), decorations::mag, x); }
+T mag(dec_interval<T, Policies, B> const& x)
+{
+  return detail::undecorate(detail::nan<T>(), decorations::mag, x);
+}
 
 template<class T, class Policies, class B>
-T mig(decorated<interval<T, Policies>, B> const& x)
-{ return detail::undecorate(detail::nan<T>(), decorations::mig, x); }
+T mig(dec_interval<T, Policies, B> const& x)
+{
+  return detail::undecorate(detail::nan<T>(), decorations::mig, x);
+}
 
 template<class T, class Policies, class B>
-bool is_empty(decorated<interval<T, Policies>, B> const& x)
-{ return detail::undecorate(false, numeric::empty, x); }
+bool is_empty(dec_interval<T, Policies, B> const& x)
+{
+  return detail::undecorate(false, numeric::empty, x);
+}
 
 template<class T, class Policies, class B>
-bool is_entire(decorated<interval<T, Policies>, B> const& x)
-{ return detail::undecorate(false, decorations::is_entire, x); }
+bool is_entire(dec_interval<T, Policies, B> const& x)
+{
+  return detail::undecorate(false, decorations::is_entire, x);
+}
 
 template<class T, class Policies, class B, class C>
-bool equal(decorated<interval<T, Policies>, B> const& x,
-           decorated<interval<T, Policies>, C> const& y)
-{ return detail::undecorate(false, numeric::equal, x, y); }
+bool equal(dec_interval<T, Policies, B> const& x,
+           dec_interval<T, Policies, C> const& y)
+{
+  return detail::undecorate(false, numeric::equal, x, y);
+}
 
 template<class T, class Policies, class B, class C>
-bool subset(decorated<interval<T, Policies>, B> const& x,
-            decorated<interval<T, Policies>, C> const& y)
+bool subset(dec_interval<T, Policies, B> const& x,
+            dec_interval<T, Policies, C> const& y)
 { return detail::undecorate(false, numeric::subset, x, y); }
 
 template<class T, class Policies, class B, class C>
-bool interior(decorated<interval<T, Policies>, B> const& x,
-              decorated<interval<T, Policies>, C> const& y)
-{ return detail::undecorate(false, decorations::interior, x, y); }
+bool interior(dec_interval<T, Policies, B> const& x,
+              dec_interval<T, Policies, C> const& y)
+{
+  return detail::undecorate(false, decorations::interior, x, y);
+}
 
 template<class T, class Policies, class B, class C>
-bool disjoint(decorated<interval<T, Policies>, B> const& x,
-              decorated<interval<T, Policies>, C> const& y)
-{ return detail::undecorate(false, decorations::disjoint, x, y); }
+bool disjoint(dec_interval<T, Policies, B> const& x,
+              dec_interval<T, Policies, C> const& y)
+{
+  return detail::undecorate(false, decorations::disjoint, x, y);
+}
 
 } // namespace decorations
 } // namespace interval_lib

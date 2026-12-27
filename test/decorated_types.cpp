@@ -45,7 +45,12 @@ static_assert(!conv<Any, Trv>() && !conv<Trv, Def>() && !conv<Def, Dac>() && !co
 static_assert(!conv<Nai, Trv>() && !conv<Nai, Com>() && !conv<Any, Nai>() && !conv<Trv, Nai>(), "");
 static_assert(!std::is_constructible<Com, Dac>::value && !std::is_assignable<Dac&, Trv>::value &&
               !std::is_constructible<Com, I, decoration>::value && !conv<I, Any>(), "");
-static_assert(sizeof(Any) == 24 && sizeof(Com) == 24 && sizeof(Nai) == 24, "");
+struct packed { I x; unsigned char decoration, reason; };
+static_assert(sizeof(Any) == sizeof(packed) && sizeof(Com) == sizeof(packed) &&
+              sizeof(Nai) == sizeof(packed), "");
+// a stronger object is never assigned through a weaker type
+static_assert(!conv<Com&, Any&>() && !std::is_assignable<Trv&, Com>::value &&
+              !std::is_assignable<Com&, Com>::value && std::is_assignable<Any&, Com>::value, "");
 
 template<class R, class... T> constexpr bool weak()
 {
@@ -56,7 +61,7 @@ static_assert(detail::satisfies(decoration::com, trv_dec_t()) &&
               detail::satisfies(decoration::ill, any_dec_t()) &&
               !detail::satisfies(decoration::trv, ill_dec_t()), "");
 // the nearest base wins
-static_assert(sizeof(Com) == sizeof(Any) && std::is_base_of<Dac, Com>::value &&
+static_assert(std::is_base_of<Dac, Com>::value &&
               std::is_base_of<Trv, Dac>::value && !std::is_base_of<Trv, Nai>::value, "");
 static_assert(weak<dac_dec_t, com_dec_t, dac_dec_t>() &&
               weak<dac_dec_t, dac_dec_t, com_dec_t>() && weak<def_dec_t, def_dec_t>(), "");
@@ -110,6 +115,8 @@ void test_visit()
 
   // void result, state in the handler, value passed through
   double u = 0;
+  static_assert(std::is_same<Any, decltype(visit(
+    std::declval<Any const& (*)(Any const&)>(), all[0]))>::value, "");
   visit(make_overloads([&u](Dac const& x) { u = interval_part(x).upper(); },
                        [](Any const&) {}), all[4]);
   BOOST_TEST_EQ(u, 2.0);
@@ -153,6 +160,15 @@ void test_constructors()
   BOOST_TEST_EQ(interval_part(nums_to_interval<I>(1, 2)).upper(), 2.0);
   BOOST_TEST(decoration_part(nums_to_interval<I>(1, 2)) == decoration::com);
   BOOST_TEST(decoration_part(nums_to_interval<I>(-inf, inf)) == decoration::dac);
+  // bounds of a wider type
+  using F = boost::numeric::interval<float,
+    il::policies<il::save_state<il::rounded_transc_std<float> >, il::checking_base<float> > >;
+  F const tenth = interval_part(nums_to_interval<F>(0.1, 0.1));
+  BOOST_TEST(tenth.lower() < 0.1 && 0.1 < tenth.upper());
+  F const large = interval_part(nums_to_interval<F>(1e300, 1e300));
+  BOOST_TEST(large.lower() == FLT_MAX && large.upper() > FLT_MAX);
+  BOOST_TEST(is_nai(nums_to_interval<F>(inf, inf)) && is_nai(nums_to_interval<F>(1, nan_)));
+  clear_exceptions();
   BOOST_TEST_EQ(test_exceptions(), 0u);
 
   double const bad[][2] = { {2, 1}, {nan_, 1}, {1, nan_}, {nan_, nan_},
@@ -223,7 +239,7 @@ void test_policies()
   using S = signaling<exception_set_flag>;
   using X = signaling<exception_throw>;
   using C = signaling<exception_count>;
-  static_assert(sizeof(decorated<X>) == 24, "");
+  static_assert(sizeof(decorated<X>) == sizeof(packed), "");
 
   BOOST_TEST(is_nai(nums_to_interval<S>(2, 1)));
   BOOST_TEST_EQ(test_exceptions(), unsigned(undefined_operation));
