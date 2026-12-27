@@ -25,7 +25,6 @@ namespace decorations {
 
 namespace detail {
 
-template<class T> constexpr T infinity() { return std::numeric_limits<T>::infinity(); }
 template<class T> constexpr T nan() { return std::numeric_limits<T>::quiet_NaN(); }
 
 // 0 is returned as +0, except by inf.

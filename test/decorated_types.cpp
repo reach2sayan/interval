@@ -55,6 +55,9 @@ static_assert(detail::satisfies(decoration::com, trv_dec_t()) &&
               !detail::satisfies(decoration::trv, def_dec_t()) &&
               detail::satisfies(decoration::ill, any_dec_t()) &&
               !detail::satisfies(decoration::trv, ill_dec_t()), "");
+// the nearest base wins
+static_assert(sizeof(Com) == sizeof(Any) && std::is_base_of<Dac, Com>::value &&
+              std::is_base_of<Trv, Dac>::value && !std::is_base_of<Trv, Nai>::value, "");
 static_assert(weak<dac_dec_t, com_dec_t, dac_dec_t>() &&
               weak<dac_dec_t, dac_dec_t, com_dec_t>() && weak<def_dec_t, def_dec_t>(), "");
 static_assert(weak<any_dec_t, any_dec_t, com_dec_t>() &&
@@ -63,16 +66,13 @@ static_assert(weak<ill_dec_t, ill_dec_t, any_dec_t>() &&
               weak<ill_dec_t, any_dec_t, com_dec_t, ill_dec_t>(), "");
 static_assert(weak<trv_dec_t, com_dec_t, trv_dec_t, dac_dec_t>(), "");
 
-
 // new_dec and set_dec take an interval and nothing else
-template<class T> auto takes(int) -> decltype((void)new_dec(std::declval<T>()), std::true_type());
-template<class T> std::false_type takes(...);
-template<class T> auto takes_dec(int)
-  -> decltype((void)set_dec(std::declval<T>(), decoration::trv), std::true_type());
-template<class T> std::false_type takes_dec(...);
-static_assert(decltype(takes<I>(0))::value && decltype(takes_dec<I>(0))::value, "");
-static_assert(!decltype(takes<int>(0))::value && !decltype(takes<double>(0))::value &&
-              !decltype(takes<Any>(0))::value && !decltype(takes_dec<int>(0))::value, "");
+template<class T> using new_dec_t = decltype(new_dec(std::declval<T>()));
+template<class T> using set_dec_t = decltype(set_dec(std::declval<T>(), decoration::trv));
+using boost::mp11::mp_valid;
+static_assert(mp_valid<new_dec_t, I>::value && mp_valid<set_dec_t, I>::value, "");
+static_assert(!mp_valid<new_dec_t, int>::value && !mp_valid<new_dec_t, double>::value &&
+              !mp_valid<new_dec_t, Any>::value && !mp_valid<set_dec_t, int>::value, "");
 
 Any make(double l, double u, decoration d) { return set_dec(I(l, u), d); }
 

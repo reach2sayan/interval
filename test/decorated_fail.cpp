@@ -8,7 +8,7 @@
  * copy at http://www.boost.org/LICENSE_1_0.txt)
  */
 
-#include <boost/numeric/interval/ext/decorated_ops.hpp>
+#include <boost/numeric/interval/ext/decorated.hpp>
 
 // BOOST_NUMERIC_INTERVAL_TEST_FAIL selects one use that must be rejected.
 // Without it this file has to compile.
@@ -62,13 +62,6 @@ int main()
   // not exact in float
   constant<interval<float>, 16777217>();
 #elif BOOST_NUMERIC_INTERVAL_TEST_FAIL == 10
-  // bind needs a function that returns an interval
-  x & [](I const& v) { return v.lower(); };
-#elif BOOST_NUMERIC_INTERVAL_TEST_FAIL == 11
-  // the result has a weaker static bound than y
-  Trv y = empty<I>();
-  y &= [](I const& v) { return new_dec(v); };
-#elif BOOST_NUMERIC_INTERVAL_TEST_FAIL == 12
   // no handler for an interval
   visit(make_overloads([](nai<I> const&) { return 0; }), x);
 #endif

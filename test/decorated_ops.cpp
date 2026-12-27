@@ -10,6 +10,7 @@
 
 #include <boost/numeric/interval/ext/decorated_functions.hpp>
 #include <boost/numeric/interval/ext/decorated_ops.hpp>
+#include <boost/core/bit.hpp>
 #include <boost/core/lightweight_test.hpp>
 #include <algorithm>
 #include <cfloat>
@@ -61,81 +62,6 @@ template<class X> void test_std_names(X const& x)
   BOOST_TEST(is<X>(max BOOST_PREVENT_MACRO_SUBSTITUTION (x, x)));
 }
 
-template<class B, class X> constexpr bool has_bound(X const&)
-{
-  return std::is_same<X, decorated<I, B> >::value;
-}
-
-void test_monad()
-{
-  auto const root = [](I const& v) { return sqrt(new_dec(v)); };
-  auto const twice = [](I const& v) { return v + v; };
-  Any const x = new_dec(I(4, 9)), n = nums_to_interval<I>(2, 1);
-  Any const cut = new_dec(I(-1, 4));
-  clear_exceptions();
-
-  // bind
-  BOOST_TEST(equal(x & root, new_dec(I(2, 3))) && decoration_part(x & root) == decoration::com);
-  BOOST_TEST(decoration_part(cut & root) == decoration::trv);
-  BOOST_TEST(decoration_part(set_dec(I(4, 9), decoration::def) & root) == decoration::def);
-  BOOST_TEST(equal(x & twice, new_dec(I(8, 18))));
-  BOOST_TEST(decoration_part(x & twice) == decoration::trv); // a bare result
-  int calls = 0;
-  auto const count = [&calls](I const& v) { ++calls; return new_dec(v); };
-  BOOST_TEST(is_nai(n & count & count));
-  BOOST_TEST_EQ(calls, 0);
-  BOOST_TEST_EQ(nai_reason(n & count), unsigned(undefined_operation));
-  auto const fail = [](I const&) { return make_nai<I>(); };
-  BOOST_TEST(is_nai(x & fail) && has_bound<ill_dec_t>(constant<I, 1>() & fail));
-
-  // handling NaI
-  I const other(7, 8);
-  BOOST_TEST(boost::numeric::equal(x | other, I(4, 9)));
-  BOOST_TEST(boost::numeric::equal(n | other, other));
-  BOOST_TEST(boost::numeric::equal((n & root) | other, other));
-  BOOST_TEST(boost::numeric::equal(n | [&other] { return other; }, other));
-  auto const seven = [] { return constant<I, 7>(); };
-  auto const none = [] { return empty<I>(); };
-  BOOST_TEST(equal(n | seven, constant<I, 7>()) && equal(x | seven, x));
-
-  // static bounds
-  decorated<I, com_dec_t> const com = constant<I, 4>();
-  decorated<I, dac_dec_t> const dac = com;
-  nai<I> const ill = make_nai<I>();
-  auto const same = [](I const&) { return constant<I, 4>(); };
-  auto const all = [](I const&) { return entire<I>(); };
-  BOOST_TEST(has_bound<com_dec_t>(com & same) && has_bound<dac_dec_t>(com & all));
-  BOOST_TEST(has_bound<dac_dec_t>(dac & same) && has_bound<any_dec_t>(x & same));
-  BOOST_TEST(has_bound<ill_dec_t>(ill & same) && has_bound<any_dec_t>(com & twice));
-  BOOST_TEST(has_bound<trv_dec_t>(x | seven) && has_bound<trv_dec_t>(x | none));
-  BOOST_TEST(has_bound<dac_dec_t>(dac | seven) && has_bound<dac_dec_t>(dac | none));
-  BOOST_TEST(has_bound<com_dec_t>(ill | seven));
-  BOOST_TEST(has_bound<any_dec_t>(x | [] { return make_nai<I>(); }));
-  BOOST_TEST(equal(ill | seven, constant<I, 7>()));
-
-  // assignment
-  Any y = x;
-  y &= root;
-  BOOST_TEST(equal(y, new_dec(I(2, 3))));
-  y |= other;
-  BOOST_TEST(equal(y, new_dec(I(2, 3))));
-  y = n;
-  (y &= root) |= other;
-  BOOST_TEST(equal(y, new_dec(other)) && decoration_part(y) == decoration::com);
-  y = n;
-  y |= seven;
-  BOOST_TEST(equal(y, constant<I, 7>()));
-
-  BOOST_TEST(x ? true : false);
-  BOOST_TEST(!n && !!empty<I>());
-  BOOST_TEST_EQ(test_exceptions(), 0u); // nothing above asks for the interval part of NaI
-  BOOST_TEST(boost::numeric::equal(*x, I(4, 9)));
-  BOOST_TEST_EQ(test_exceptions(), 0u);
-  BOOST_TEST(boost::numeric::empty(*n));
-  BOOST_TEST_EQ(test_exceptions(), unsigned(intvl_part_of_nai));
-  clear_exceptions();
-}
-
 static_assert(detail::weaker(com) == com && detail::weaker(com, trv, dac) == trv, "");
 static_assert(detail::reasons(undefined_operation, 0, invalid_operand) == 5, "");
 static_assert(continuous_everywhere::defined(1) && continuous_everywhere::continuous(1), "");
@@ -150,21 +76,21 @@ struct jumps_at_zero: continuous_everywhere
 };
 
 // Bit k stands for the decoration 4 * k.
-using bounds = boost::mp11::mp_push_back<detail::all_tags, any_dec_t>;
+using bounds = boost::mp11::mp_list<com_dec_t, dac_dec_t, def_dec_t, trv_dec_t, ill_dec_t,
+                                    any_dec_t>;
 
 template<class Tag> struct mask
 { static constexpr unsigned value = (31u << (static_cast<int>(Tag::value()) / 4)) & 31u; };
 template<> struct mask<ill_dec_t> { static constexpr unsigned value = 1; };
 template<> struct mask<any_dec_t> { static constexpr unsigned value = 31; };
 
-int bits(unsigned m) { int n = 0; for (; m; m &= m - 1) ++n; return n; }
-
 struct tightest
 {
   unsigned needed; int& size;
   template<class Tag> void operator()(boost::mp11::mp_identity<Tag>) const
   {
-    if ((needed & ~mask<Tag>::value) == 0) size = (std::min)(size, bits(mask<Tag>::value));
+    if ((needed & ~mask<Tag>::value) == 0)
+      size = (std::min)(size, boost::core::popcount(mask<Tag>::value));
   }
 };
 
@@ -175,7 +101,7 @@ template<class Bound> void check_bound(unsigned needed)
   boost::mp11::mp_for_each<boost::mp11::mp_transform<boost::mp11::mp_identity, bounds> >(
     tightest{needed, size});
   BOOST_TEST_EQ(needed & ~mask<Bound>::value, 0u);
-  BOOST_TEST_EQ(bits(mask<Bound>::value), size);
+  BOOST_TEST_EQ(boost::core::popcount(mask<Bound>::value), size);
 }
 
 struct check_pair
@@ -188,7 +114,6 @@ struct check_pair
       for (int j = 0; j < 5; ++j)
         if ((a >> i & 1) && (b >> j & 1)) both |= 1u << (std::min)(i, j);
     check_bound<weakest<A, B> >(both);
-    check_bound<detail::either<A, B> >((a & ~1u) | (a & 1 ? b : 0));
   }
 };
 
@@ -200,7 +125,6 @@ void test_static_bounds()
 
 int main()
 {
-  test_monad();
   test_static_bounds();
   clear_exceptions();
 

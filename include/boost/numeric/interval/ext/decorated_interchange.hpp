@@ -35,20 +35,14 @@ constexpr bool is_empty_pair(double l, double u)
 {
   return l == infinity<double>() && u == -infinity<double>();
 }
-constexpr bool is_interval_pair(double l, double u)
-{
-  return l <= u && l < infinity<double>() && u > -infinity<double>();
-}
 
 // inf is never +0 and sup never -0 (6.7.6). The interval is clear, so it is kept.
-template<class I> I checked_zeros(double l, double u)
+template<class I> void check_zeros(double l, double u)
 {
   static_assert(std::is_same<typename I::base_type, double>::value,
                 "the encoding is defined for binary64 bounds only");
-  I const x(l, u);
   if ((l == 0 && !std::signbit(l)) || (u == 0 && std::signbit(u)))
     signal<typename I::traits_type>(invalid_operand);
-  return x;
 }
 
 constexpr bool is_decoration(unsigned char d) { return d <= 16 && d % 4 == 0; }
@@ -79,8 +73,10 @@ template<endian::order Order, class I> I from_octets(bare_octets const& from)
 {
   double const l = endian::endian_load<double, 8, Order>(from.data());
   double const u = endian::endian_load<double, 8, Order>(from.data() + 8);
-  if (detail::is_interval_pair(l, u))
-    return detail::checked_zeros<I>(l, u);
+  if (detail::is_interval_pair(l, u)) {
+    detail::check_zeros<I>(l, u);
+    return I(l, u);
+  }
   if (!detail::is_empty_pair(l, u))
     detail::signal<typename I::traits_type>(invalid_operand);
   return I::empty();
@@ -96,16 +92,15 @@ template<endian::order Order, class I> decorated<I> from_octets(decorated_octets
     if (d == decoration::ill) {
       if (l != l && u != u)
         return make_nai<I>();
-    } else if (detail::is_empty_pair(l, u)) {
-      if (d == decoration::trv)
-        return empty<I>();
-    } else if (detail::is_interval_pair(l, u)) {
-      if (d != decoration::com || detail::is_bounded(I(l, u)))
-        return set_dec(detail::checked_zeros<I>(l, u), d);
+    } else if (detail::is_empty_pair(l, u) || detail::is_interval_pair(l, u)) {
+      decorated<I> const x = set_dec(l <= u ? I(l, u) : I::empty(), d);
+      if (decoration_part(x) == d) { // set_dec changes a forbidden pair
+        detail::check_zeros<I>(l, u);
+        return x;
+      }
     }
   }
-  detail::signal<typename I::traits_type>(invalid_operand);
-  return detail::access::make<any_dec_t>(I::empty(), decoration::ill, invalid_operand);
+  return detail::invalid<I>(invalid_operand);
 }
 
 } // namespace decorations

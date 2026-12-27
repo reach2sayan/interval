@@ -73,7 +73,7 @@ endforeach()
 boost_test(TYPE run NAME decorated_exhaustive_float SOURCES decorated_exhaustive.cpp
   COMPILE_DEFINITIONS BOOST_NUMERIC_INTERVAL_TEST_BOUND_TYPE=float COMPILE_FEATURES ${cxx11})
 boost_test(TYPE compile SOURCES decorated_fail.cpp COMPILE_FEATURES ${cxx11})
-foreach(n 1 2 3 4 5 6 7 8 9 10 11 12)
+foreach(n 1 2 3 4 5 6 7 8 9 10)
   boost_test(TYPE compile-fail NAME decorated_fail_${n} SOURCES decorated_fail.cpp
     COMPILE_DEFINITIONS BOOST_NUMERIC_INTERVAL_TEST_FAIL=${n} COMPILE_FEATURES ${cxx11})
 endforeach()

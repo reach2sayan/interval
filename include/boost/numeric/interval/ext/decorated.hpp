@@ -13,7 +13,6 @@
 
 #include <boost/assert.hpp>
 #include <boost/mp11/algorithm.hpp>
-#include <boost/mp11/bind.hpp>
 #include <boost/mp11/list.hpp>
 #include <boost/mp11/utility.hpp>
 #include <boost/numeric/interval.hpp>
@@ -111,11 +110,31 @@ enum class decoration : unsigned char { ill = 0, trv = 4, def = 8, dac = 12, com
 
 // Containment order (7): a derived tag implies its base. any_dec_t is not a decoration.
 struct any_dec_t {};
-struct ill_dec_t : any_dec_t { static constexpr decoration value() { return decoration::ill; } };
-struct trv_dec_t : any_dec_t { static constexpr decoration value() { return decoration::trv; } };
-struct def_dec_t : trv_dec_t { static constexpr decoration value() { return decoration::def; } };
-struct dac_dec_t : def_dec_t { static constexpr decoration value() { return decoration::dac; } };
-struct com_dec_t : dac_dec_t { static constexpr decoration value() { return decoration::com; } };
+struct ill_dec_t : any_dec_t
+{
+  using weaker = any_dec_t;
+  static constexpr decoration value() { return decoration::ill; }
+};
+struct trv_dec_t : any_dec_t
+{
+  using weaker = any_dec_t;
+  static constexpr decoration value() { return decoration::trv; }
+};
+struct def_dec_t : trv_dec_t
+{
+  using weaker = trv_dec_t;
+  static constexpr decoration value() { return decoration::def; }
+};
+struct dac_dec_t : def_dec_t
+{
+  using weaker = def_dec_t;
+  static constexpr decoration value() { return decoration::dac; }
+};
+struct com_dec_t : dac_dec_t
+{
+  using weaker = dac_dec_t;
+  static constexpr decoration value() { return decoration::com; }
+};
 
 // The min-rule (5.6) on static bounds: NaI wins, then the weaker tag.
 template<class A, class B>
@@ -143,39 +162,45 @@ template<class Tag> constexpr bool satisfies(decoration d, Tag) { return d >= Ta
 // Defined for interval<T, Policies> only.
 template<class I, class AtLeast = any_dec_t> class decorated;
 
-template<class T, class Policies, class AtLeast>
-class decorated<interval<T, Policies>, AtLeast>
+template<class T, class Policies>
+class decorated<interval<T, Policies>, any_dec_t>
 {
   static_assert(std::numeric_limits<T>::is_iec559, "NaI and Empty need IEEE 754 bounds");
   static_assert(!std::is_void<detail::signaling_t<Policies> >::value,
                 "IEEE 1788.1 needs Empty as a value: use checking_base<T> or checking_signal<T>");
-  static_assert(std::is_base_of<any_dec_t, AtLeast>::value, "AtLeast is not a decoration tag");
 public:
   using interval_type = interval<T, Policies>;
-  using bound = AtLeast;
-
-  // Conversions only weaken the static bound; visit() strengthens it.
-  template<class B, class = typename std::enable_if<
-    std::is_base_of<AtLeast, B>::value && !std::is_same<AtLeast, B>::value>::type>
-  decorated(decorated<interval_type, B> const& r)
-    : bare_interval{r.bare_interval}, decor{r.decor}, reason{r.reason} {}
-
-  // False for NaI only; Empty is a value.
-  explicit operator bool() const { return decor != decoration::ill; }
+  using bound = any_dec_t;
 
 private:
   template<class, class> friend class decorated;
   friend struct detail::access;
 
   decorated(interval_type const& x, decoration d, unsigned reason_)
-    : bare_interval{x}, decor{d}, reason{static_cast<unsigned char>(reason_)}
-  {
-    BOOST_ASSERT(detail::satisfies(d, AtLeast()));
-  }
+    : bare_interval{x}, decor{d}, reason{static_cast<unsigned char>(reason_)} {}
 
   interval_type bare_interval;
   decoration decor;
   unsigned char reason; // of NaI: the exceptions that led to it (5.3)
+};
+
+// Adds no data, only what is known: the types inherit like the tags.
+template<class T, class Policies, class AtLeast>
+class decorated<interval<T, Policies>, AtLeast>
+  : public decorated<interval<T, Policies>, typename AtLeast::weaker>
+{
+public:
+  using bound = AtLeast;
+
+private:
+  template<class, class> friend class decorated;
+  friend struct detail::access;
+
+  decorated(interval<T, Policies> const& x, decoration d, unsigned reason)
+    : decorated<interval<T, Policies>, typename AtLeast::weaker>(x, d, reason)
+  {
+    BOOST_ASSERT(detail::satisfies(d, AtLeast()));
+  }
 };
 
 // Not an Interval: (Empty, ill) (6.1.2)
@@ -217,36 +242,24 @@ template<class R, class I, class... B>
 using bare_query = typename mp11::mp_identity<R>::type (*)(mp11::mp_if_c<true, I, B> const&...);
 template<class I, class... B> using bare_function = bare_query<I, I, B...>;
 
-template<class T, class Policies> bool is_bounded(interval<T, Policies> const& x)
+template<class T> constexpr T infinity() { return std::numeric_limits<T>::infinity(); }
+
+// [inf,inf] and [-inf,-inf] are no intervals, but checking_base accepts them.
+template<class T> constexpr bool is_interval_pair(T l, T u)
 {
-  T const inf = std::numeric_limits<T>::infinity();
-  return -inf < x.lower() && x.upper() < inf;
+  return l <= u && l < infinity<T>() && u > -infinity<T>();
 }
 
-// setDec (5.5.2). [inf,inf] and [-inf,-inf] are no intervals, but checking_base accepts them.
-template<class B, class T, class Policies>
-decorated<interval<T, Policies>, B> assemble(interval<T, Policies> const& x, decoration d)
+template<class T, class Policies> bool is_bounded(interval<T, Policies> const& x)
 {
-  using I = interval<T, Policies>;
-  T const inf = std::numeric_limits<T>::infinity();
-  if (d == decoration::ill)
-  {
-    return access::make<B>(I::empty(), decoration::ill);
-  }
-  else if (numeric::empty(x))
-  {
-    return access::make<B>(I::empty(), decoration::trv);
-  }
-  else if (x.lower() == inf || x.upper() == -inf)
-  {
-    signal<Policies>(invalid_operand);
-    return access::make<B>(I::empty(), decoration::ill, invalid_operand);
-  }
-  else if (d == decoration::com && !is_bounded(x))
-  {
-    d = decoration::dac;
-  }
-  return access::make<B>(x, d);
+  return -infinity<T>() < x.lower() && x.upper() < infinity<T>();
+}
+
+// Signals e and returns NaI with that reason.
+template<class I> decorated<I> invalid(exception_flag e)
+{
+  signal<typename I::traits_type>(e);
+  return access::make<any_dec_t>(I::empty(), decoration::ill, e);
 }
 
 } // namespace detail
@@ -278,33 +291,41 @@ template<class I, int N> decorated<I, com_dec_t> constant()
   return detail::access::make<com_dec_t>(I(static_cast<T>(N)), decoration::com);
 }
 
+// setDec (5.5.2). The exception for ill is allowed by 5.3.
 template<class T, class Policies>
 decorated<interval<T, Policies> > set_dec(interval<T, Policies> const& x, decoration d)
 {
-  if (d == decoration::ill) {
-    detail::signal<Policies>(undefined_operation); // allowed by 5.3
-    return detail::access::make<any_dec_t>(
-      interval<T, Policies>::empty(), d, undefined_operation);
+  using I = interval<T, Policies>;
+  if (d == decoration::ill)
+  {
+    return detail::invalid<I>(undefined_operation);
   }
-  return detail::assemble<any_dec_t>(x, d);
+  else if (numeric::empty(x))
+  {
+    return empty<I>();
+  }
+  else if (!detail::is_interval_pair(x.lower(), x.upper()))
+  {
+    return detail::invalid<I>(invalid_operand);
+  }
+  else if (d == decoration::com && !detail::is_bounded(x))
+  {
+    d = decoration::dac;
+  }
+  return detail::access::make<any_dec_t>(x, d);
 }
 
 template<class T, class Policies>
 decorated<interval<T, Policies> > new_dec(interval<T, Policies> const& x)
 {
-  return detail::assemble<any_dec_t>(x, decoration::com);
+  return set_dec(x, decoration::com);
 }
 
 template<class I>
 decorated<I> nums_to_interval(typename I::base_type l, typename I::base_type u)
 {
-  typename I::base_type const inf = std::numeric_limits<typename I::base_type>::infinity();
-  if (!(l <= u) || l == inf || u == -inf)
-  {
-    detail::signal<typename I::traits_type>(undefined_operation);
-    return detail::access::make<any_dec_t>(I::empty(), decoration::ill, undefined_operation);
-  }
-  return new_dec(I(l, u));
+  return detail::is_interval_pair(l, u) ? new_dec(I(l, u))
+                                        : detail::invalid<I>(undefined_operation);
 }
 
 /*
@@ -341,12 +362,6 @@ interval<T, Policies> interval_part(decorated<interval<T, Policies>, B> const& x
   return detail::access::bare(x);
 }
 
-template<class T, class Policies, class B>
-interval<T, Policies> operator*(decorated<interval<T, Policies>, B> const& x)
-{
-  return interval_part(x);
-}
-
 /*
  * visit: calls the handler for the strongest type that x's decoration allows
  */
@@ -373,74 +388,47 @@ template<class... F> overloads<F...> make_overloads(F... f)
 
 namespace detail {
 
-// The tags still possible under a static bound, strongest first.
-using all_tags = mp11::mp_list<com_dec_t, dac_dec_t, def_dec_t, trv_dec_t, ill_dec_t>;
-template<class Bound>
-using candidates = mp11::mp_filter_q<mp11::mp_bind_front<std::is_base_of, Bound>, all_tags>;
-
 template<class F, class I, class Tag>
-using handler_result = decltype(std::declval<F&>()(std::declval<decorated<I, Tag> const&>()));
+using call_result = decltype(std::declval<F&>()(std::declval<decorated<I, Tag> const&>()));
 
-// The tags at or below Tag that f accepts, strongest first. An ambiguous call is left out.
+// void without a handler, so that handle can report it.
 template<class F, class I, class Tag>
-using handler_tags = mp11::mp_filter_q<
-  mp11::mp_bind_front<mp11::mp_valid_q, mp11::mp_quote<handler_result>, F, I>,
-  mp11::mp_filter_q<mp11::mp_bind_back<std::is_base_of, Tag>,
-                    mp11::mp_push_back<all_tags, any_dec_t> > >;
-template<class F, class I, class Tag>
-using handler_tag = mp11::mp_front<handler_tags<F, I, Tag> >;
+using handler_result = mp11::mp_eval_or<void, call_result, F, I, Tag>;
 
-template<class F, class I> struct has_handler
-{
-  template<class Tag> using fn = mp11::mp_not<mp11::mp_empty<handler_tags<F, I, Tag> > >;
-};
+// Tag, or Bound where Bound rules Tag out.
+template<class Tag, class Bound>
+using possible = mp11::mp_if<std::is_base_of<Bound, Tag>, Tag, Bound>;
 
-template<class Tag, class F, class T, class Policies, class B>
-using call_result = handler_result<F, interval<T, Policies>,
-                                   handler_tag<F, interval<T, Policies>, Tag> >;
-
-template<class Tag, class F, class T, class Policies, class B>
-call_result<Tag, F, T, Policies, B> call(F& f, decorated<interval<T, Policies>, B> const& x)
-{
-  return f(access::cast<handler_tag<F, interval<T, Policies>, Tag> >(x));
-}
-
+// C++ picks the handler with the nearest base.
 template<class R, class Tag, class F, class T, class Policies, class B>
-R visit_step(F& f, decorated<interval<T, Policies>, B> const& x, mp11::mp_list<Tag>)
+R handle(F& f, decorated<interval<T, Policies>, B> const& x)
 {
-  static_assert(std::is_same<R, call_result<Tag, F, T, Policies, B> >::value,
+  using tag = possible<Tag, B>;
+  static_assert(mp11::mp_valid<call_result, F, interval<T, Policies>, tag>::value,
+                "no handler accepts one of the decorations that x may have");
+  static_assert(std::is_same<R, handler_result<F, interval<T, Policies>, tag> >::value,
                 "all handlers must return the same type");
-  return call<Tag>(f, x);
+  return f(access::cast<tag>(x));
 }
 
-template<class R, class Tag, class Next, class... More, class F, class T, class Policies, class B>
-R visit_step(F& f, decorated<interval<T, Policies>, B> const& x,
-             mp11::mp_list<Tag, Next, More...>)
-{
-  static_assert(std::is_same<R, call_result<Tag, F, T, Policies, B> >::value,
-                "all handlers must return the same type");
-  return access::dec(x) == Tag::value() ? call<Tag>(f, x)
-                                        : visit_step<R>(f, x, mp11::mp_list<Next, More...>());
-}
-
-// The strongest tag decides the result type; visit_step checks that the others agree.
-// void without a handler, so that visit can report it.
 template<class F, class T, class Policies, class B>
-using visit_result =
-  mp11::mp_eval_or<void, call_result, mp11::mp_first<candidates<B> >, F, T, Policies, B>;
+using visit_result = handler_result<typename std::remove_reference<F>::type,
+                                    interval<T, Policies>, possible<com_dec_t, B> >;
 
 } // namespace detail
 
 template<class F, class T, class Policies, class B>
-detail::visit_result<typename std::remove_reference<F>::type, T, Policies, B>
+detail::visit_result<F, T, Policies, B>
 visit(F&& f, decorated<interval<T, Policies>, B> const& x)
 {
-  using handlers = typename std::remove_reference<F>::type;
-  static_assert(mp11::mp_all_of_q<detail::candidates<B>,
-                                  detail::has_handler<handlers, interval<T, Policies> > >::value,
-                "no handler accepts one of the decorations that x may have");
-  using result = detail::visit_result<handlers, T, Policies, B>;
-  return detail::visit_step<result>(f, x, detail::candidates<B>());
+  using result = detail::visit_result<F, T, Policies, B>;
+  switch (detail::access::dec(x)) {
+  case decoration::com: return detail::handle<result, com_dec_t>(f, x);
+  case decoration::dac: return detail::handle<result, dac_dec_t>(f, x);
+  case decoration::def: return detail::handle<result, def_dec_t>(f, x);
+  case decoration::trv: return detail::handle<result, trv_dec_t>(f, x);
+  default:              return detail::handle<result, ill_dec_t>(f, x);
+  }
 }
 
 } // namespace decorations

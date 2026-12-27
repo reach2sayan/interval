@@ -185,18 +185,6 @@ template<class... R> constexpr unsigned reasons(unsigned a, unsigned b, R... c)
   return reasons(a | b, c...);
 }
 
-// The min-rule: y, weakened by the decorations of the inputs x.
-template<class Bound, class T, class Policies, class C, class U, class UPolicies, class... B>
-decorated<interval<T, Policies>, Bound>
-combine(decorated<interval<T, Policies>, C> const& y,
-        decorated<interval<U, UPolicies>, B> const&... x)
-{
-  decoration const d = weaker(access::dec(y), access::dec(x)...);
-  return access::make<Bound>(d == decoration::ill ? interval<T, Policies>::empty()
-                                                  : access::bare(y),
-                             d, reasons(access::reason(y), access::reason(x)...));
-}
-
 } // namespace detail
 
 template<class T, class Policies, class Domain, class Range, class... B>
@@ -209,112 +197,12 @@ decorate(detail::bare_function<interval<T, Policies>, B...> f,
          decorated<interval<T, Policies>, B> const&... x)
 {
   using bound = typename result<T, Policies, Domain, Range, B...>::bound;
-  return detail::combine<bound>(
-    layers<Domain, Range>::apply(f, detail::access::bare(x)...), x...);
-}
-
-/*
- * The monad: NaI, or an interval and its decoration. new_dec is the unit, & is bind and
- * | handles NaI, as for boost::system::result.
- */
-
-namespace detail {
-
-// Nothing is known about a function that returns a bare interval (5.7.1).
-template<class T, class Policies>
-decorated<interval<T, Policies> > lift(interval<T, Policies> const& y)
-{
-  return set_dec(y, decoration::trv);
-}
-template<class T, class Policies, class B>
-decorated<interval<T, Policies>, B> lift(decorated<interval<T, Policies>, B> const& y)
-{
-  return y;
-}
-
-template<class F, class T, class Policies>
-using lifted = decltype(lift(std::declval<F&>()(std::declval<interval<T, Policies> const&>())));
-
-template<class Y, class B>
-using bound_result = decorated<typename Y::interval_type, weakest<typename Y::bound, B> >;
-
-// The bound of x | f: A unless x may be NaI, then what holds for a value of either.
-template<class A, class B> using either =
-  mp11::mp_if<std::is_same<A, ill_dec_t>, B,
-  mp11::mp_if<std::is_same<A, any_dec_t>,
-              mp11::mp_if<std::is_base_of<trv_dec_t, B>, trv_dec_t, any_dec_t>, A> >;
-
-// The type of x | f, from the type that f returns, and its value for each case.
-template<class R, class B> struct alternative;
-template<class T, class Policies, class B>
-struct alternative<interval<T, Policies>, B>
-{
-  using type = interval<T, Policies>;
-  static type value(decorated<type, B> const& x) { return access::bare(x); }
-  static type other(type const& y) { return y; }
-};
-template<class T, class Policies, class C, class B>
-struct alternative<decorated<interval<T, Policies>, C>, B>
-{
-  using type = decorated<interval<T, Policies>, either<B, C> >;
-  static type value(decorated<interval<T, Policies>, B> const& x)
-  { return access::cast<either<B, C> >(x); }
-  static type other(decorated<interval<T, Policies>, C> const& y)
-  { return access::cast<either<B, C> >(y); }
-};
-
-template<class F, class B>
-using alternative_to = alternative<
-  typename std::decay<decltype(std::declval<F&>()())>::type, B>;
-
-} // namespace detail
-
-// f must follow 5.2: com, for example, only for a bounded nonempty input.
-template<class T, class Policies, class B, class F>
-detail::bound_result<detail::lifted<F, T, Policies>, B>
-operator&(decorated<interval<T, Policies>, B> const& x, F&& f)
-{
-  using result = detail::bound_result<detail::lifted<F, T, Policies>, B>;
-  using bound = typename result::bound;
-  if (!x)
-    return detail::access::make<bound>(result::interval_type::empty(), decoration::ill,
-                                       nai_reason(x));
-  return detail::combine<bound>(detail::lift(f(detail::access::bare(x))), x);
-}
-
-template<class T, class Policies, class B>
-interval<T, Policies>
-operator|(decorated<interval<T, Policies>, B> const& x, interval<T, Policies> const& y)
-{
-  return x ? detail::access::bare(x) : y;
-}
-
-template<class T, class Policies, class B, class F>
-typename detail::alternative_to<F, B>::type
-operator|(decorated<interval<T, Policies>, B> const& x, F&& f)
-{
-  using result = detail::alternative_to<F, B>;
-  return x ? result::value(x) : result::other(f());
-}
-
-template<class T, class Policies, class B, class F>
-auto operator&=(decorated<interval<T, Policies>, B>& x, F&& f) -> decltype(x = x & f)
-{
-  return x = x & f;
-}
-
-template<class T, class Policies, class B>
-decorated<interval<T, Policies>, B>&
-operator|=(decorated<interval<T, Policies>, B>& x, interval<T, Policies> const& y)
-{
-  if (!x) x = new_dec(y);
-  return x;
-}
-
-template<class T, class Policies, class B, class F>
-auto operator|=(decorated<interval<T, Policies>, B>& x, F&& f) -> decltype(x = x | f)
-{
-  return x = x | f;
+  decorated<interval<T, Policies> > const y =
+    layers<Domain, Range>::apply(f, detail::access::bare(x)...);
+  decoration const d = detail::weaker(decoration_part(y), detail::access::dec(x)...);
+  return detail::access::make<bound>(
+    d == decoration::ill ? interval<T, Policies>::empty() : detail::access::bare(y),
+    d, detail::reasons(detail::access::reason(x)...));
 }
 
 /*
@@ -396,22 +284,22 @@ result<T, Policies, continuous_everywhere, stays_bounded, B, C>
 
 // numeric::hull(T, T), std::min and std::max take any type; these overloads outrank them.
 template<class T, class Policies, class B>
-result<T, Policies, no_point_function, may_overflow, B, B>
-hull(decorated<interval<T, Policies>, B> const& x,
-     decorated<interval<T, Policies>, B> const& y)
-{ return decorate<no_point_function>(numeric::hull, x, y); }
+auto hull(decorated<interval<T, Policies>, B> const& x,
+          decorated<interval<T, Policies>, B> const& y)
+  -> decltype(decorations::hull<T, Policies, B, B>(x, y))
+{ return decorations::hull<T, Policies, B, B>(x, y); }
 
 template<class T, class Policies, class B>
-result<T, Policies, continuous_everywhere, stays_bounded, B, B>
-(min)(decorated<interval<T, Policies>, B> const& x,
-      decorated<interval<T, Policies>, B> const& y)
-{ return decorate<continuous_everywhere, stays_bounded>(numeric::min, x, y); }
+auto (min)(decorated<interval<T, Policies>, B> const& x,
+           decorated<interval<T, Policies>, B> const& y)
+  -> decltype(decorations::min<T, Policies, B, B>(x, y))
+{ return decorations::min<T, Policies, B, B>(x, y); }
 
 template<class T, class Policies, class B>
-result<T, Policies, continuous_everywhere, stays_bounded, B, B>
-(max)(decorated<interval<T, Policies>, B> const& x,
-      decorated<interval<T, Policies>, B> const& y)
-{ return decorate<continuous_everywhere, stays_bounded>(numeric::max, x, y); }
+auto (max)(decorated<interval<T, Policies>, B> const& x,
+           decorated<interval<T, Policies>, B> const& y)
+  -> decltype(decorations::max<T, Policies, B, B>(x, y))
+{ return decorations::max<T, Policies, B, B>(x, y); }
 
 } // namespace decorations
 } // namespace interval_lib

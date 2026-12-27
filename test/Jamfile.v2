@@ -32,7 +32,7 @@ import config : requires ;
 local cxx11 = [ requires cxx11_decltype cxx11_template_aliases cxx11_thread_local
   cxx11_variadic_templates ] ;
 local decorated_fail_tests ;
-for local n in 1 2 3 4 5 6 7 8 9 10 11 12
+for local n in 1 2 3 4 5 6 7 8 9 10
 {
   decorated_fail_tests += [ compile-fail decorated_fail.cpp
     : $(cxx11) <define>BOOST_NUMERIC_INTERVAL_TEST_FAIL=$(n) : decorated_fail_$(n) ] ;

@@ -142,6 +142,7 @@ UNARY(op_neg, everywhere, -x)
 UNARY(op_abs, everywhere, abs(x))
 UNARY(op_square, everywhere, square(x))
 UNARY(op_sqrt, square_root, sqrt(x))
+UNARY(op_inverse, reciprocal, multiplicative_inverse(x))
 BINARY(op_add, everywhere, x + y)
 BINARY(op_sub, everywhere, x - y)
 BINARY(op_mul, everywhere, x * y)
@@ -150,16 +151,6 @@ BINARY(op_min, everywhere, (min)(x, y))
 BINARY(op_max, everywhere, (max)(x, y))
 BINARY(op_intersect, set_operation, intersect(x, y))
 BINARY(op_hull, set_operation, hull(x, y))
-
-struct op_inverse
-{
-  static char const* text() { return "op_inverse"; }
-  static kind const type = reciprocal;
-  I operator()(I const& x) const { return il::multiplicative_inverse(x); }
-  template<class B>
-  auto operator()(dec::decorated<I, B> const& x) const -> decltype(multiplicative_inverse(x))
-  { return multiplicative_inverse(x); }
-};
 
 template<class B> bool above_bound(decoration d)
 {
@@ -345,44 +336,6 @@ void run_loop()
   BOOST_TEST_LT(dec::wid(x), 32 * std::numeric_limits<T>::epsilon());
 }
 
-bool same_datum(Any const& a, Any const& b)
-{
-  return decoration_part(a) == decoration_part(b) && nai_reason(a) == nai_reason(b) &&
-         same_number(dec::inf(a), dec::inf(b)) && same_number(dec::sup(a), dec::sup(b));
-}
-
-// The monad laws, and bind against the direct call
-void run_monad(std::vector<datum> const& all)
-{
-  current = "monad";
-  using arrow = dec::detail::function_of<Any, I>;
-  using direct = dec::detail::function_of<Any, Any>;
-  arrow const unit = [](I const& x) -> Any { return dec::new_dec(x); };
-  arrow const fs[] = { [](I const& x) -> Any { return sqrt(dec::new_dec(x)); },
-                       [](I const& x) -> Any { return square(dec::new_dec(x)); },
-                       [](I const& x) -> Any { return multiplicative_inverse(dec::new_dec(x)); },
-                       [](I const& x) -> Any { return -dec::new_dec(x); },
-                       [](I const&) -> Any { return dec::make_nai<I>(); }, unit };
-  direct const ds[] = { [](Any const& x) -> Any { return sqrt(x); },
-                        [](Any const& x) -> Any { return square(x); },
-                        [](Any const& x) -> Any { return multiplicative_inverse(x); },
-                        [](Any const& x) -> Any { return -x; } };
-  for (datum const& x : all) {
-    Any const m = make(x);
-    dec::clear_exceptions();
-    require(same_datum(m & unit, m), "right identity", x, x);
-    for (int k = 0; k < 4; ++k)
-      require(same_datum(m & fs[k], ds[k](m)), "bind is the direct call", x, x);
-    for (arrow f : fs) {
-      if (!x.nai()) require(same_datum(unit(bare(x)) & f, f(bare(x))), "left identity", x, x);
-      for (arrow g : fs)
-        require(same_datum((m & f) & g, m & [f, g](I const& v) { return f(v) & g; }),
-                "associativity", x, x);
-    }
-    require(dec::test_exceptions() == 0, "raised an exception", x, x);
-  }
-}
-
 int main()
 {
   dec::clear_exceptions();
@@ -402,7 +355,6 @@ int main()
   run_binary<op_intersect>(all);
   run_binary<op_hull>(all);
   run_functions(all);
-  run_monad(all);
   run_loop();
 
   std::cout << all.size() << " datums, " << checks << " checks, results: " << seen[16] << " com, "

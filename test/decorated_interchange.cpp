@@ -33,7 +33,7 @@ unsigned char const little[17] = { 0, 0, 0, 0, 0, 0, 0xf0, 0xbf,
 
 static_assert(dec::detail::is_decoration(16) && !dec::detail::is_decoration(5) &&
               !dec::detail::is_decoration(20), "");
-static_assert(dec::detail::is_interval_pair(1, 2) && !dec::detail::is_interval_pair(2, 1) &&
+static_assert(dec::detail::is_interval_pair(1., 2.) && !dec::detail::is_interval_pair(2., 1.) &&
               !dec::detail::is_empty_pair(1, 2), "");
 
 bool same(double x, double y)
