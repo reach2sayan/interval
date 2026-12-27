@@ -12,8 +12,7 @@
 
 #include <stdexcept>
 #include <string>
-#include <boost/type_traits/enable_if.hpp>
-#include <boost/type_traits/is_convertible.hpp>
+#include <type_traits>
 #include <boost/numeric/interval/detail/interval_prototype.hpp>
 #include <boost/numeric/interval/detail/comparison_error.hpp>
 
@@ -44,24 +43,24 @@ public:
   interval();
   interval(T const &v);
   template<class T1> interval(T1 const &v,
-    typename boost::enable_if_<boost::is_convertible<T1, T>::value, enabler>::type = enabler());
+    typename std::enable_if<std::is_convertible<T1, T>::value, enabler>::type = enabler());
   interval(T const &l, T const &u);
   template<class T1, class T2> interval(T1 const &l, T2 const &u,
-    typename boost::enable_if_<boost::is_convertible<T1, T>::value &&
-                               boost::is_convertible<T2, T>::value, enabler>::type = enabler());
+    typename std::enable_if<std::is_convertible<T1, T>::value &&
+                            std::is_convertible<T2, T>::value, enabler>::type = enabler());
   interval(interval<T, Policies> const &r);
   template<class Policies1> interval(interval<T, Policies1> const &r);
   template<class T1, class Policies1> interval(interval<T1, Policies1> const &r,
-    typename boost::enable_if_<boost::is_convertible<T1, T>::value, enabler>::type = enabler());
+    typename std::enable_if<std::is_convertible<T1, T>::value, enabler>::type = enabler());
 
   interval &operator=(T const &v);
   template<class T1>
-  typename boost::enable_if_<boost::is_convertible<T1, T>::value, interval<T, Policies> &>::type
+  typename std::enable_if<std::is_convertible<T1, T>::value, interval<T, Policies> &>::type
   operator=(T1 const &v);
   interval &operator=(interval<T, Policies> const &r);
   template<class Policies1> interval &operator=(interval<T, Policies1> const &r);
   template<class T1, class Policies1>
-  typename boost::enable_if_<boost::is_convertible<T1, T>::value, interval<T, Policies> &>::type
+  typename std::enable_if<std::is_convertible<T1, T>::value, interval<T, Policies> &>::type
   operator=(interval<T1, Policies1> const &r);
  
   void assign(const T& l, const T& u);
@@ -146,7 +145,7 @@ interval<T, Policies>::interval(T const &v): low(v), up(v)
 
 template<class T, class Policies> template<class T1> inline
 interval<T, Policies>::interval(T1 const &v,
-  typename boost::enable_if_<boost::is_convertible<T1, T>::value, enabler>::type)
+  typename std::enable_if<std::is_convertible<T1, T>::value, enabler>::type)
 {
   if (checking::is_nan(v)) set_empty();
   else {
@@ -158,8 +157,8 @@ interval<T, Policies>::interval(T1 const &v,
 
 template<class T, class Policies> template<class T1, class T2> inline
 interval<T, Policies>::interval(T1 const &l, T2 const &u,
-  typename boost::enable_if_<boost::is_convertible<T1, T>::value &&
-                             boost::is_convertible<T2, T>::value, enabler>::type)
+  typename std::enable_if<std::is_convertible<T1, T>::value &&
+                          std::is_convertible<T2, T>::value, enabler>::type)
 {
   if (checking::is_nan(l) || checking::is_nan(u) || !(l <= u)) set_empty();
   else {
@@ -190,7 +189,7 @@ interval<T, Policies>::interval(interval<T, Policies1> const &r): low(r.lower())
 
 template<class T, class Policies> template<class T1, class Policies1> inline
 interval<T, Policies>::interval(interval<T1, Policies1> const &r,
-  typename boost::enable_if_<boost::is_convertible<T1, T>::value, enabler>::type)
+  typename std::enable_if<std::is_convertible<T1, T>::value, enabler>::type)
 {
   typedef typename Policies1::checking checking1;
   if (checking1::is_empty(r.lower(), r.upper())) set_empty();
@@ -210,7 +209,7 @@ interval<T, Policies> &interval<T, Policies>::operator=(T const &v)
 }
 
 template<class T, class Policies> template<class T1> inline
-typename boost::enable_if_<boost::is_convertible<T1, T>::value, interval<T, Policies> &>::type
+typename std::enable_if<std::is_convertible<T1, T>::value, interval<T, Policies> &>::type
 interval<T, Policies>::operator=(T1 const &v)
 {
   if (checking::is_nan(v)) set_empty();
@@ -243,7 +242,7 @@ interval<T, Policies> &interval<T, Policies>::operator=(interval<T, Policies1> c
 }
 
 template<class T, class Policies> template<class T1, class Policies1> inline
-typename boost::enable_if_<boost::is_convertible<T1, T>::value, interval<T, Policies> &>::type
+typename std::enable_if<std::is_convertible<T1, T>::value, interval<T, Policies> &>::type
 interval<T, Policies>::operator=(interval<T1, Policies1> const &r)
 {
   typedef typename Policies1::checking checking1;

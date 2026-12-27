@@ -9,7 +9,7 @@
  */
 
 #include <boost/numeric/interval.hpp>
-#include <boost/type_traits/is_convertible.hpp>
+#include <type_traits>
 #include <boost/core/lightweight_test.hpp>
 #include <boost/core/lightweight_test_trait.hpp>
 #include <string>
@@ -56,29 +56,29 @@ struct explicit_num {
 // An interval must not claim to be convertible from a type that cannot be
 // converted to its base type.
 void test_traits() {
-  BOOST_TEST_TRAIT_FALSE((boost::is_convertible<std::string, I>));
-  BOOST_TEST_TRAIT_FALSE((boost::is_convertible<unrelated, I>));
-  BOOST_TEST_TRAIT_FALSE((boost::is_convertible<void*, I>));
-  BOOST_TEST_TRAIT_FALSE((boost::is_convertible<const char*, I>));
-  BOOST_TEST_TRAIT_FALSE((boost::is_convertible<U, I>));
-  BOOST_TEST_TRAIT_FALSE((boost::is_convertible<boost::numeric::interval<std::string>, I>));
+  BOOST_TEST_TRAIT_FALSE((std::is_convertible<std::string, I>));
+  BOOST_TEST_TRAIT_FALSE((std::is_convertible<unrelated, I>));
+  BOOST_TEST_TRAIT_FALSE((std::is_convertible<void*, I>));
+  BOOST_TEST_TRAIT_FALSE((std::is_convertible<const char*, I>));
+  BOOST_TEST_TRAIT_FALSE((std::is_convertible<U, I>));
+  BOOST_TEST_TRAIT_FALSE((std::is_convertible<boost::numeric::interval<std::string>, I>));
 
-  BOOST_TEST_TRAIT_TRUE((boost::is_convertible<double, I>));
-  BOOST_TEST_TRAIT_TRUE((boost::is_convertible<int, I>));
-  BOOST_TEST_TRAIT_TRUE((boost::is_convertible<float, I>));
-  BOOST_TEST_TRAIT_TRUE((boost::is_convertible<long double, I>));
-  BOOST_TEST_TRAIT_TRUE((boost::is_convertible<num, I>));
-  BOOST_TEST_TRAIT_TRUE((boost::is_convertible<double, F>));
-  BOOST_TEST_TRAIT_TRUE((boost::is_convertible<F, I>));
-  BOOST_TEST_TRAIT_TRUE((boost::is_convertible<I, F>));
-  BOOST_TEST_TRAIT_TRUE((boost::is_convertible<N, I>));
-  BOOST_TEST_TRAIT_TRUE((boost::is_convertible<I, N>));
+  BOOST_TEST_TRAIT_TRUE((std::is_convertible<double, I>));
+  BOOST_TEST_TRAIT_TRUE((std::is_convertible<int, I>));
+  BOOST_TEST_TRAIT_TRUE((std::is_convertible<float, I>));
+  BOOST_TEST_TRAIT_TRUE((std::is_convertible<long double, I>));
+  BOOST_TEST_TRAIT_TRUE((std::is_convertible<num, I>));
+  BOOST_TEST_TRAIT_TRUE((std::is_convertible<double, F>));
+  BOOST_TEST_TRAIT_TRUE((std::is_convertible<F, I>));
+  BOOST_TEST_TRAIT_TRUE((std::is_convertible<I, F>));
+  BOOST_TEST_TRAIT_TRUE((std::is_convertible<N, I>));
+  BOOST_TEST_TRAIT_TRUE((std::is_convertible<I, N>));
 
 #if !defined(BOOST_NO_CXX11_EXPLICIT_CONVERSION_OPERATORS)
   // an explicit conversion to the base type must not become an implicit
   // conversion to the interval
-  BOOST_TEST_TRAIT_FALSE((boost::is_convertible<explicit_num, I>));
-  BOOST_TEST_TRAIT_FALSE((boost::is_convertible<explicit_num, N>));
+  BOOST_TEST_TRAIT_FALSE((std::is_convertible<explicit_num, I>));
+  BOOST_TEST_TRAIT_FALSE((std::is_convertible<explicit_num, N>));
 #endif
 }
 

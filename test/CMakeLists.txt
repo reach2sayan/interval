@@ -47,7 +47,7 @@ if(BOOST_NUMERIC_INTERVAL_TEST_SELF_CONTAINED_HEADERS)
   endforeach()
 endif()
 
-foreach(t add cancel conv_integer conv_narrow det fma fmod integer_functions msvc_control_word mul nth_root overflow pi pow rounding_merge sqrt_rounding sqrt_point median transc_opp transc_containment cmp cmp_exp cmp_lex cmp_set test_float)
+foreach(t add cancel conv_integer conv_narrow det fma fmod integer_functions msvc_control_word mul nth_root overflow pi pow rounding_merge sqrt_rounding sqrt_point median transc_opp transc_containment transc_binary ieee1788_results cmp cmp_exp cmp_lex cmp_set test_float)
   boost_test(TYPE run SOURCES ${t}.cpp)
 endforeach()
 
@@ -62,6 +62,13 @@ foreach(n 1 2 3 4 5 6 7)
   boost_test(TYPE compile-fail NAME converting_ctor_fail_${n} SOURCES converting_ctor_fail.cpp
     COMPILE_DEFINITIONS BOOST_NUMERIC_INTERVAL_TEST_FAIL=${n})
 endforeach()
+
+# Boost.Multiprecision needs C++14.
+boost_test(TYPE run SOURCES multiprecision.cpp LINK_LIBRARIES Boost::multiprecision
+  COMPILE_FEATURES cxx_std_14)
+
+boost_test(TYPE run NAME ieee1788_results_on SOURCES ieee1788_results.cpp
+  COMPILE_DEFINITIONS BOOST_NUMERIC_INTERVAL_IEEE1788)
 
 # Decorated intervals need C++11.
 find_package(Threads REQUIRED)

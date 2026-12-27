@@ -21,6 +21,17 @@ namespace numeric {
 namespace interval_lib {
 namespace detail {
 
+// Whether x / [0, y] has no positive part. Without BOOST_NUMERIC_INTERVAL_IEEE1788,
+// x = [-1, 0] gives the wider whole().
+template<class T> inline bool div_one_sided(const T& xu)
+{
+#ifdef BOOST_NUMERIC_INTERVAL_IEEE1788
+  return !::boost::numeric::interval_lib::user::is_pos(xu);
+#else
+  return ::boost::numeric::interval_lib::user::is_neg(xu);
+#endif
+}
+
 template<class T, class Policies> inline
 interval<T, Policies> div_non_zero(const interval<T, Policies>& x,
                                    const interval<T, Policies>& y)
@@ -75,7 +86,7 @@ interval<T, Policies> div_positive(const interval<T, Policies>& x, const T& yu)
   const T& xl = x.lower();
   const T& xu = x.upper();
   typedef typename Policies::checking checking;
-  if (::boost::numeric::interval_lib::user::is_neg(xu))
+  if (div_one_sided(xu))
     return I(checking::neg_inf(), rnd.div_up(xu, yu), true);
   else if (::boost::numeric::interval_lib::user::is_neg(xl))
     return I(checking::neg_inf(), checking::pos_inf(), true);
@@ -110,7 +121,7 @@ interval<T, Policies> div_negative(const interval<T, Policies>& x, const T& yl)
   const T& xl = x.lower();
   const T& xu = x.upper();
   typedef typename Policies::checking checking;
-  if (::boost::numeric::interval_lib::user::is_neg(xu))
+  if (div_one_sided(xu))
     return I(rnd.div_down(xu, yl), checking::pos_inf(), true);
   else if (::boost::numeric::interval_lib::user::is_neg(xl))
     return I(checking::neg_inf(), checking::pos_inf(), true);

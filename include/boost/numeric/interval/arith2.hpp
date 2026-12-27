@@ -23,7 +23,7 @@
 #include <boost/numeric/interval/arith.hpp>
 #include <boost/numeric/interval/policies.hpp>
 #include <boost/limits.hpp>
-#include <boost/type_traits/conditional.hpp>
+#include <type_traits>
 #include <algorithm>
 #include <cassert>
 #include <boost/config/no_tr1/cmath.hpp>
@@ -117,7 +117,7 @@ template<class T> inline T round_ties_to_even(exact_int_rounding<T>&, const T& x
 }
 
 template<class T, class Policies> struct int_rounding
-  : boost::conditional<has_exact_floor<T>::value, exact_int_rounding<T>,
+  : std::conditional<has_exact_floor<T>::value, exact_int_rounding<T>,
                        typename Policies::rounding> {};
 
 } // namespace detail
@@ -342,6 +342,22 @@ T pow_up(const T& x_, int pwr, Rounding& rnd) // x and pwr are positive
   return y;
 }
 
+// An exponent that must not convert to int.
+template<class T, class U> using enable_if_real = typename std::enable_if<
+  std::is_floating_point<U>::value ||
+  (std::is_same<T, U>::value && !std::numeric_limits<U>::is_integer), int>::type;
+
+template<class U> bool is_whole_number(const U& y)
+{
+  BOOST_NUMERIC_INTERVAL_using_math(floor);
+  return y - y == 0 && floor(y) == y;
+}
+
+template<class U> bool fits_int(const U& y) // 2^30 is exact in every type
+{
+  return is_whole_number(y) && y >= -(1 << 30) && y <= (1 << 30);
+}
+
 } // namespace detail
 } // namespace interval_lib
 
@@ -358,10 +374,14 @@ interval<T, Policies> pow(const interval<T, Policies>& x, int pwr)
 
   if (pwr == 0)
   {
+#ifdef BOOST_NUMERIC_INTERVAL_IEEE1788
+    return I(static_cast<T>(1));
+#else
     return (interval_lib::user::is_zero(x.lower()) &&
             interval_lib::user::is_zero(x.upper()))
                ? I::empty()
                : I(static_cast<T>(1));
+#endif
   }
 
   else if (pwr < 0) {
@@ -392,6 +412,23 @@ interval<T, Policies> pow(const interval<T, Policies>& x, int pwr)
   { // [1,2]
     return I(pow_dn(x.lower(), pwr, rnd), pow_up(x.upper(), pwr, rnd), true);
   }
+}
+
+// As with std::pow, a negative x has a power if y is a whole number.
+// Needs transc.hpp and its rounding policies.
+template<class T, class Policies, class U, interval_lib::detail::enable_if_real<T, U> = 0> inline
+interval<T, Policies> pow(const interval<T, Policies>& x, const U& y)
+{
+  using I = interval<T, Policies>;
+  if (interval_lib::detail::fits_int(y)) return pow(x, static_cast<int>(y));
+  const I p(y);
+  if (interval_lib::detail::test_input(x) || !interval_lib::user::is_neg(x.lower()) ||
+      !interval_lib::detail::is_whole_number(y))
+    return pow(x, p);
+
+  BOOST_NUMERIC_INTERVAL_using_math(fmod);
+  const I a = pow(-x, p), n = fmod(y, static_cast<U>(2)) == 0 ? a : -a;
+  return interval_lib::user::is_pos(x.upper()) ? hull(n, pow(x, p)) : n;
 }
 
 template<class T, class Policies> inline

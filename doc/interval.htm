@@ -338,6 +338,8 @@ template &lt;class T, class Policies&gt;  interval&lt;T, Policies&gt; exp10(cons
 template &lt;class T, class Policies&gt;  interval&lt;T, Policies&gt; log(const interval&lt;T, Policies&gt;&amp; x);
 template &lt;class T, class Policies&gt;  interval&lt;T, Policies&gt; log2(const interval&lt;T, Policies&gt;&amp; x);
 template &lt;class T, class Policies&gt;  interval&lt;T, Policies&gt; log10(const interval&lt;T, Policies&gt;&amp; x);
+template &lt;class T, class Policies&gt;  interval&lt;T, Policies&gt; pow(const interval&lt;T, Policies&gt;&amp; x, const interval&lt;T, Policies&gt;&amp; y);
+template &lt;class T, class Policies, class Real&gt;  interval&lt;T, Policies&gt; pow(const interval&lt;T, Policies&gt;&amp; x, const Real&amp; y);
 
 /* fmod, for trigonometric function argument reduction (see below) */
 template &lt;class T, class Policies&gt;  interval&lt;T, Policies&gt; fmod(const interval&lt;T, Policies&gt;&amp; x, const interval&lt;T, Policies&gt;&amp; y);
@@ -351,6 +353,7 @@ template &lt;class T, class Policies&gt;  interval&lt;T, Policies&gt; tan(const 
 template &lt;class T, class Policies&gt;  interval&lt;T, Policies&gt; asin(const interval&lt;T, Policies&gt;&amp; x);
 template &lt;class T, class Policies&gt;  interval&lt;T, Policies&gt; acos(const interval&lt;T, Policies&gt;&amp; x);
 template &lt;class T, class Policies&gt;  interval&lt;T, Policies&gt; atan(const interval&lt;T, Policies&gt;&amp; x);
+template &lt;class T, class Policies&gt;  interval&lt;T, Policies&gt; atan2(const interval&lt;T, Policies&gt;&amp; y, const interval&lt;T, Policies&gt;&amp; x);
 
 /* hyperbolic trigonometric functions */
 template &lt;class T, class Policies&gt;  interval&lt;T, Policies&gt; sinh(const interval&lt;T, Policies&gt;&amp; x);
@@ -657,6 +660,28 @@ class interval
   basic property of interval arithmetic. They use the <a href=
   "checking.htm">checking</a> policy to produce empty intervals when the
   input interval is strictly outside of the domain of the function.</p>
+
+  <p><code>pow(x, y)</code> with an interval exponent is defined where
+  <code>x &gt; 0</code>, and at <code>x = 0</code> for <code>y &gt; 0</code>;
+  the rest of <code>x</code> is ignored. For an integer exponent, use
+  <code>pow(x, int)</code>, which is more accurate and also takes a negative
+  <code>x</code>. A floating-point exponent that is a whole number gives the
+  same result as the <code>int</code>; any other one is taken as the interval
+  [y, y]. This overload needs the rounding policies of the transcendental
+  functions, even for <code>pow(x, 2.0)</code>. <code>atan2(y, x)</code> encloses the angles of the points
+  (x, y), in [-&pi;, &pi;]; the point (0, 0) has none. If the box crosses the
+  negative x axis, or touches it from below, the result is the whole
+  [-&pi;, &pi;].</p>
+
+  <h4><code>BOOST_NUMERIC_INTERVAL_IEEE1788</code></h4>
+
+  <p>Some results have been different from the ones that IEEE Std 1788.1-2017
+  requires. Define this macro to get the latter: <code>pow(x, 0)</code> is 1
+  for <code>x</code> = [0, 0] instead of empty, and [-1, 0] / [0, 1] is
+  [-&infin;, 0] instead of [-&infin;, +&infin;] (the same for a divisor
+  [-1, 0]). It must be defined in every source file of a program or in none;
+  a mixture violates the one-definition rule. The macro alone does not make
+  the library conform to the standard.</p>
 
   <p>The function <code>fmod(interval x, interval y)</code> expects the lower
   bound of <code>y</code> to be strictly positive and returns an interval

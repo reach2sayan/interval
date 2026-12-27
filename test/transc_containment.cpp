@@ -217,8 +217,56 @@ template<class T> void test_policies()
                                 il::checking_base<T> > > >();
 }
 
+int switches = 0;
+bool is_upward = false;
+template<class T> struct counting: il::rounding_control<T>
+{
+  using base = il::rounding_control<T>;
+  static void upward()     { ++switches; is_upward = true; base::upward(); }
+  static void downward()   { ++switches; is_upward = false; base::downward(); }
+  static void to_nearest() { ++switches; is_upward = false; base::to_nearest(); }
+};
+
+// A policy with its own exp must keep it.
+template<class T> struct own_exp: il::save_state<il::rounded_transc_opp<T> >
+{
+  T exp_down(T const&) { return 42; }
+  T exp_up(T const&) { return 43; }
+};
+
+template<class T> void test_switches()
+{
+  using checking = il::checking_base<T>;
+  using opp = il::rounded_transc_opp<T, il::rounded_arith_opp<T, counting<T> > >;
+  using I = boost::numeric::interval<T, il::policies<il::save_state<opp>, checking> >;
+  using R = typename il::unprotect<I>::type;
+  I const x(T(0), T(1));
+  switches = 0;
+  I const y = exp(x);
+  BOOST_TEST_EQ(switches, 1); // and one to restore the caller's mode
+  {
+    typename I::traits_type::rounding rnd BOOST_ATTRIBUTE_UNUSED;
+    R const xr(T(0), T(1));
+    switches = 0;
+    R const z = exp(xr);
+    BOOST_TEST_EQ(switches, 2);
+    BOOST_TEST(is_upward);
+    BOOST_TEST(z.lower() == y.lower() && z.upper() == y.upper());
+    cos(R(1, 2));
+    BOOST_TEST(is_upward);
+    tan(R(0, 1));
+    BOOST_TEST(is_upward);
+  }
+  using J = boost::numeric::interval<T, il::policies<own_exp<T>, checking> >;
+  J const w = exp(J(0, 1));
+  BOOST_TEST(w.lower() == 42 && w.upper() == 43);
+}
+
 int main()
 {
+  test_switches<float>();
+  test_switches<double>();
+  test_switches<long double>();
   test_policies<float>();
   test_policies<double>();
   test_policies<long double>();

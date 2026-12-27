@@ -12,8 +12,7 @@ constant boost_dependencies :
     /boost/endian//boost_endian
     /boost/logic//boost_logic
     /boost/mp11//boost_mp11
-    /boost/throw_exception//boost_throw_exception
-    /boost/type_traits//boost_type_traits ;
+    /boost/throw_exception//boost_throw_exception ;
 
 project /boost/interval
     : common-requirements

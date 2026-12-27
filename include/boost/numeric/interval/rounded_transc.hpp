@@ -13,8 +13,7 @@
 #include <boost/numeric/interval/rounding.hpp>
 #include <boost/numeric/interval/detail/bugs.hpp>
 #include <boost/numeric/interval/rounded_arith.hpp>
-#include <boost/type_traits/integral_constant.hpp>
-#include <boost/type_traits/is_floating_point.hpp>
+#include <type_traits>
 #include <limits>
 #include <boost/config/no_tr1/cmath.hpp>
 
@@ -79,6 +78,12 @@ struct rounded_transc_exact: Rounding
   BOOST_NUMERIC_INTERVAL_new_func(acosh)
   BOOST_NUMERIC_INTERVAL_new_func(atanh)
 # undef BOOST_NUMERIC_INTERVAL_new_func
+# define BOOST_NUMERIC_INTERVAL_new_func(f)                                    \
+    T f##_down(const T& x, const T& y) { BOOST_NUMERIC_INTERVAL_using_math(f); return f(x, y); } \
+    T f##_up  (const T& x, const T& y) { BOOST_NUMERIC_INTERVAL_using_math(f); return f(x, y); }
+  BOOST_NUMERIC_INTERVAL_new_func(pow)
+  BOOST_NUMERIC_INTERVAL_new_func(atan2)
+# undef BOOST_NUMERIC_INTERVAL_new_func
 };
   
 namespace detail {
@@ -97,7 +102,7 @@ template<class T> inline T libm_margin(const T& y)
 
 // y = f(x) is exact at the given x and f never goes below lo or above hi.
 template<class T> inline
-T libm_down(const T& x, T y, double exact, double lo, boost::true_type)
+T libm_down(const T& x, T y, double exact, double lo, std::true_type)
 {
   if (x == static_cast<T>(exact)) return y;
   const T largest = (std::numeric_limits<T>::max)();
@@ -107,7 +112,7 @@ T libm_down(const T& x, T y, double exact, double lo, boost::true_type)
 }
 
 template<class T> inline
-T libm_up(const T& x, T y, double exact, double hi, boost::true_type)
+T libm_up(const T& x, T y, double exact, double hi, std::true_type)
 {
   if (x == static_cast<T>(exact)) return y;
   const T largest = (std::numeric_limits<T>::max)();
@@ -116,18 +121,65 @@ T libm_up(const T& x, T y, double exact, double hi, boost::true_type)
   return y > static_cast<T>(hi) ? static_cast<T>(hi) : y;
 }
 
+// The error of some powl grows with the exponent e of the result. Measured: 0.6 |e| ulp
+// with MinGW, |e| / 1200 ulp with the 128-bit format of glibc.
+template<class T> inline T pow_slack(const T&) { return 0; }
+inline long double pow_slack(const long double& r)
+{
+  using limits = std::numeric_limits<long double>;
+#ifdef __MINGW32__
+  const long double ulps = 5;
+#else
+  const long double ulps = limits::digits == 113 ? 5 / 512.L : 0;
+#endif
+  return r > 0 && ulps > 0 ? r * (std::fabs(std::logb(r)) * ulps * limits::epsilon()) : 0;
+}
+
+// r = x^y with x >= 0; x^y is on the same side of 1 everywhere near (x, y).
+template<class T> inline
+T pow_down(const T& x, const T& y, T r, std::true_type)
+{
+  const T largest = (std::numeric_limits<T>::max)();
+  const bool exact = x == 1 || y == 0;
+  if (y == 1) return x;
+  if (r > largest) r = largest;
+  if (!exact) r -= pow_slack(r);
+  return libm_down(static_cast<T>(exact), r, 1, (x > 1) == (y > 0) ? 1 : 0, std::true_type());
+}
+
+template<class T> inline
+T pow_up(const T& x, const T& y, T r, std::true_type)
+{
+  const bool exact = x == 1 || y == 0;
+  if (y == 1) return x;
+  if (!exact && r <= (std::numeric_limits<T>::max)()) r += pow_slack(r);
+  return libm_up(static_cast<T>(exact), r, 1, (x > 1) == (y > 0) ? HUGE_VAL : 1, std::true_type());
+}
+
+// r = atan2(y, x), which is 0 on the positive x axis and has the sign of y elsewhere.
+template<class T> inline
+T atan2_down(const T& y, const T& x, const T& r, std::true_type)
+{ return libm_down(static_cast<T>(y == 0 && x > 0), r, 1, y < 0 ? -HUGE_VAL : 0, std::true_type()); }
+template<class T> inline
+T atan2_up(const T& y, const T& x, const T& r, std::true_type)
+{ return libm_up(static_cast<T>(y == 0 && x > 0), r, 1, y < 0 ? 0 : HUGE_VAL, std::true_type()); }
+
 // The functions of other types follow the rounding mode.
+template<class T> inline T pow_down(const T&, const T&, const T& r, std::false_type) { return r; }
+template<class T> inline T pow_up(const T&, const T&, const T& r, std::false_type) { return r; }
+template<class T> inline T atan2_down(const T&, const T&, const T& r, std::false_type) { return r; }
+template<class T> inline T atan2_up(const T&, const T&, const T& r, std::false_type) { return r; }
 template<class T> inline
-T libm_down(const T&, const T& y, double, double, boost::false_type) { return y; }
+T libm_down(const T&, const T& y, double, double, std::false_type) { return y; }
 template<class T> inline
-T libm_up(const T&, const T& y, double, double, boost::false_type) { return y; }
+T libm_up(const T&, const T& y, double, double, std::false_type) { return y; }
 
 } // namespace detail
 
 template<class T, class Rounding>
 struct rounded_transc_std: Rounding
 {
-  using uses_libm = boost::integral_constant<bool, boost::is_floating_point<T>::value>;
+  using uses_libm = detail::is_builtin_float<T>;
 
 # define BOOST_NUMERIC_INTERVAL_new_func(f, using_f, exact, lo, hi) \
     T f##_down(const T& x) \
@@ -159,6 +211,21 @@ struct rounded_transc_std: Rounding
   BOOST_NUMERIC_INTERVAL_new_func(acosh, BOOST_NUMERIC_INTERVAL_using_ahyp, 1, 0, HUGE_VAL)
   BOOST_NUMERIC_INTERVAL_new_func(atanh, BOOST_NUMERIC_INTERVAL_using_ahyp, 0, -HUGE_VAL, HUGE_VAL)
 # undef BOOST_NUMERIC_INTERVAL_new_func
+
+# define BOOST_NUMERIC_INTERVAL_new_func(f) \
+    T f##_down(const T& x, const T& y) \
+    { BOOST_NUMERIC_INTERVAL_using_math(f); \
+      if (uses_libm::value) this->to_nearest(); else this->downward(); \
+      T r = this->force_rounding(f(detail::reload_operand(x), detail::reload_operand(y))); \
+      return this->force_rounding(detail::f##_down(x, y, r, uses_libm())); } \
+    T f##_up  (const T& x, const T& y) \
+    { BOOST_NUMERIC_INTERVAL_using_math(f); \
+      if (uses_libm::value) this->to_nearest(); else this->upward(); \
+      T r = this->force_rounding(f(detail::reload_operand(x), detail::reload_operand(y))); \
+      return this->force_rounding(detail::f##_up(x, y, r, uses_libm())); }
+  BOOST_NUMERIC_INTERVAL_new_func(pow)
+  BOOST_NUMERIC_INTERVAL_new_func(atan2)
+# undef BOOST_NUMERIC_INTERVAL_new_func
 };
 
 // The same bounds, but rounded_arith_opp needs the mode to be upward again afterwards.
@@ -189,9 +256,56 @@ struct rounded_transc_opp: rounded_transc_std<T, Rounding>
   BOOST_NUMERIC_INTERVAL_new_func(acosh)
   BOOST_NUMERIC_INTERVAL_new_func(atanh)
 # undef BOOST_NUMERIC_INTERVAL_new_func
+# define BOOST_NUMERIC_INTERVAL_new_func(f) \
+    T f##_down(const T& x, const T& y) { T r = base::f##_down(x, y); this->upward(); return r; } \
+    T f##_up  (const T& x, const T& y) { T r = base::f##_up(x, y); this->upward(); return r; }
+  BOOST_NUMERIC_INTERVAL_new_func(pow)
+  BOOST_NUMERIC_INTERVAL_new_func(atan2)
+# undef BOOST_NUMERIC_INTERVAL_new_func
 };
 
 # undef BOOST_NUMERIC_INTERVAL_using_pow
+
+namespace detail {
+
+// Round to nearest is set once, by init(), and not again for each bound.
+template<class Rounding> struct libm_mode: Rounding
+{
+  void init() { Rounding::to_nearest(); }
+  static void to_nearest() {}
+};
+
+// For a scope inside rounded_arith_opp, which expects upward afterwards.
+template<class Rounding> struct libm_unprotected: Rounding
+{
+  libm_unprotected() { this->init(); }
+  ~libm_unprotected() { this->upward(); }
+};
+
+// Matches Rounding exactly; a pointer would also match a policy derived from it.
+template<class Rounding> struct exactly {};
+
+template<class T, class Rounding, class Fast> using if_builtin =
+  typename std::conditional<is_builtin_float<T>::value, Fast, Rounding>::type;
+template<class T, class Rounding> using libm_bounds = rounded_transc_std<T, libm_mode<Rounding> >;
+
+// Declared only. Any other policy is used as it is: it may have its own functions.
+template<class Rounding>
+Rounding libm_scope(exactly<Rounding>);
+template<class T, class R, class Rounding = save_state<rounded_transc_std<T, R> > >
+if_builtin<T, Rounding, save_state<libm_bounds<T, R> > >
+libm_scope(exactly<save_state<rounded_transc_std<T, R> > >);
+template<class T, class R, class Rounding = save_state<rounded_transc_opp<T, R> > >
+if_builtin<T, Rounding, save_state<libm_bounds<T, R> > >
+libm_scope(exactly<save_state<rounded_transc_opp<T, R> > >);
+template<class T, class R, class Rounding = save_state_unprotected<rounded_transc_opp<T, R> > >
+if_builtin<T, Rounding, libm_unprotected<libm_bounds<T, R> > >
+libm_scope(exactly<save_state_unprotected<rounded_transc_opp<T, R> > >);
+
+// The rounding object for calls to the elementary functions only.
+template<class Rounding> using libm_scope_t = decltype(detail::libm_scope(exactly<Rounding>()));
+
+} // namespace detail
 
 } // namespace interval_lib
 } // namespace numeric

@@ -21,7 +21,6 @@ target_link_libraries(boost_numeric_interval
     Boost::logic
     Boost::mp11
     Boost::throw_exception
-    Boost::type_traits
 )
 
 if(BUILD_TESTING AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/test/CMakeLists.txt")

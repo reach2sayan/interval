@@ -75,6 +75,24 @@ struct nonzero_divisor: continuous_everywhere
   template<class I> static bool defined(I const&, I const&, I const& d) { return !zero_in(d); }
 };
 
+// pow(x, y)
+struct power_domain: nonnegative
+{
+  template<class I> static bool defined(I const&, I const& x, I const& y)
+  { return x.lower() > 0 || (x.lower() == 0 && y.lower() > 0); }
+};
+
+// atan2(y, x): not at the origin, and it jumps by 2 pi below the negative x axis.
+struct angle_domain: nonnegative
+{
+  template<class I> static bool defined(I const&, I const& y, I const& x)
+  { return !(zero_in(y) && zero_in(x)); }
+  template<class I> static bool continuous(I const&, I const& y, I const& x)
+  { return !(x.lower() < 0 && y.lower() < 0 && y.upper() >= 0); }
+  template<class I> static bool jumps(I const&, I const& y, I const& x)
+  { return x.lower() < 0 && y.lower() == 0; }
+};
+
 // Not an extension of a point function (5.7.1).
 struct no_point_function: continuous_everywhere
 {
@@ -236,6 +254,8 @@ BOOST_NUMERIC_INTERVAL_new_func(operator+, numeric::operator+, continuous_everyw
 BOOST_NUMERIC_INTERVAL_new_func(operator-, numeric::operator-, continuous_everywhere, may_overflow)
 BOOST_NUMERIC_INTERVAL_new_func(operator*, numeric::operator*, continuous_everywhere, may_overflow)
 BOOST_NUMERIC_INTERVAL_new_func(operator/, numeric::operator/, nonzero_divisor, may_overflow)
+BOOST_NUMERIC_INTERVAL_new_func(pow, numeric::pow, power_domain, may_overflow)
+BOOST_NUMERIC_INTERVAL_new_func(atan2, numeric::atan2, angle_domain, stays_bounded)
 BOOST_NUMERIC_INTERVAL_new_func(intersect, numeric::intersect, no_point_function, may_overflow)
 BOOST_NUMERIC_INTERVAL_new_func(hull, numeric::hull, no_point_function, may_overflow)
 BOOST_NUMERIC_INTERVAL_new_func(cancel_minus, numeric::cancel_minus, no_point_function, may_overflow)
@@ -250,6 +270,38 @@ fma(dec_interval<T, Policies, B> const& x, dec_interval<T, Policies, C> const& y
     dec_interval<T, Policies, D> const& z)
 {
   return decorate<continuous_everywhere, may_overflow>(numeric::fma, x, y, z);
+}
+
+namespace detail {
+
+// y is a whole number; x^0 is 1, also for x = [0, 0] (Table 4.1).
+template<class T, class Policies, class B, class U>
+result<T, Policies, nonzero_divisor, may_overflow, B>
+whole_power(dec_interval<T, Policies, B> const& x, U const& y)
+{
+  using I = interval<T, Policies>;
+  using bound = typename result<T, Policies, nonzero_divisor, may_overflow, B>::bound;
+  I const& b = access::bare(x);
+  I const z = y == 0 && !numeric::empty(b) ? I(static_cast<T>(1)) : numeric::pow(b, y);
+  decoration const d = y < 0 ? local_decoration<nonzero_divisor>(z, b)
+                             : local_decoration<continuous_everywhere>(z, b);
+  return access::make<bound>(z, (std::min)(d, access::dec(x)), access::reason(x));
+}
+
+} // namespace detail
+
+template<class T, class Policies, class B>
+result<T, Policies, nonzero_divisor, may_overflow, B> pow(dec_interval<T, Policies, B> const& x, int p)
+{
+  return detail::whole_power(x, p);
+}
+
+// Any other y is the interval [y, y]: NaI if y is infinite or NaN.
+template<class T, class Policies, class B, class U, interval_lib::detail::enable_if_real<T, U> = 0>
+dec_interval<T, Policies> pow(dec_interval<T, Policies, B> const& x, U const& y)
+{
+  if (interval_lib::detail::is_whole_number(y)) return detail::whole_power(x, y);
+  return pow(x, nums_to_interval<interval<T, Policies> >(y, y));
 }
 
 // numeric::hull(T, T), std::min and std::max take any type; these overloads outrank them.

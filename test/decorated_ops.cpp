@@ -276,6 +276,20 @@ int main()
   BOOST_TEST(is<Dac>(exp2(c)) && is<Dac>(exp10(c)) && is<Trv>(log2(c)) && is<Trv>(log10(c)));
   BOOST_TEST(is<Trv>(log(c)) && is<Trv>(tan(c)) && is<Trv>(asin(c)) && is<Trv>(atanh(c)));
 
+  // pow with an integer exponent
+  CHECK(pow(dec(3, 5), 2), 9, 25, com);
+  CHECK(pow(dec(0, 0), 0), 1, 1, com);
+  CHECK(pow(dec(2, 4), -1), 0.25, 0.5, com);
+  // and with a floating-point one
+  CHECK(pow(dec(3, 5), 2.0), 9, 25, com);
+  CHECK(pow(dec(0, 0), 0.0), 1, 1, com);
+  CHECK(pow(dec(-1, -1), 1099511627777.), -1, -1, com);
+  BOOST_TEST(in(2., interval_part(pow(dec(4, 4), 0.5))) && decoration_of(pow(dec(4, 4), 0.5)) == com);
+  BOOST_TEST(decoration_of(pow(dec(-1, 4), 0.5)) == trv);
+  BOOST_TEST(is_nai(pow(dec(1, 4), std::numeric_limits<double>::quiet_NaN())));
+  BOOST_TEST(is_nai(pow(dec(1, 4), std::numeric_limits<double>::infinity())));
+  BOOST_TEST(decoration_of(pow(dec(-1, 1), -2)) == trv && is_nai(pow(Any(make_nai<I>()), 0)));
+
   // next to a jump, but not on it
   CHECK(sign(dec(DBL_MIN, 1)), 1, 1, com);
   CHECK(round_ties_to_even(dec(1, 1.5 - DBL_EPSILON)), 1, 1, com);

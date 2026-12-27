@@ -361,6 +361,15 @@ template<class I, class L, class U> decorated<I> nums_to_interval(L const& l, U 
     ? new_dec(I(l, u)) : detail::invalid<I>(undefined_operation);
 }
 
+// The same for the bare interval: Empty if l and u are no bounds.
+template<class I, class L, class U> I bare_nums_to_interval(L const& l, U const& u)
+{
+  using common = typename std::common_type<L, U, typename I::base_type>::type;
+  if (l <= u && detail::is_interval_pair<common>(l, u)) return I(l, u);
+  detail::signal<typename I::traits_type>(undefined_operation);
+  return I::empty();
+}
+
 /*
  * Parts (6.7.8)
  */

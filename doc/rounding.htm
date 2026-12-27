@@ -89,6 +89,10 @@ struct rounding {
   T acosh_up  (T);  // [1;+&infin;]
   T atanh_down(T);  // [-1;1]
   T atanh_up  (T);  // [-1;1] 
+  T pow_down(T, T); // [0;+&infin;][-&infin;;+&infin;]
+  T pow_up  (T, T); // [0;+&infin;][-&infin;;+&infin;]
+  T atan2_down(T, T); // ([-&infin;;+&infin;][-&infin;;+&infin;])-{(0,0)}
+  T atan2_up  (T, T); // ([-&infin;;+&infin;][-&infin;;+&infin;])-{(0,0)}
   T median(T, T);   // [-&infin;;+&infin;][-&infin;;+&infin;]
   T int_down(T);    // [-&infin;;+&infin;]
   T int_up  (T);    // [-&infin;;+&infin;]
@@ -111,7 +115,7 @@ struct rounding {
   policy.</p>
 
   <p>The meaning of all the mathematical functions up until
-  <code>atanh_up</code> is clear: each function returns number representable
+  <code>atan2_up</code> is clear: each function returns number representable
   in the type <code>T</code> which is a lower bound (for <code>_down</code>)
   or upper bound (for <code>_up</code>) on the true mathematical result of
   the corresponding function. The function <code>median</code> computes the
@@ -240,6 +244,10 @@ struct rounded_transc_... : Rounding
   T acosh_up  (T);
   T atanh_down(T);
   T atanh_up  (T);
+  T pow_down(T, T);
+  T pow_up  (T, T);
+  T atan2_down(T, T);
+  T atan2_up  (T, T);
 };
 
 template &lt;class Rounding&gt;
@@ -350,13 +358,15 @@ T d; { rounding::unprotected_rounding rnd; d = rnd.add_down(a, b); }
   <p>The classes <code>rounded_transc_exact</code>,
   <code>rounded_transc_std</code> and <code>rounded_transc_opp</code> expect
   the std namespace to provide the functions exp pow log log2 log10 cos tan
-  acos asin atan cosh sinh tanh acosh asinh atanh. The functions
+  acos asin atan atan2 cosh sinh tanh acosh asinh atanh. The functions
   <code>exp2</code> and <code>exp10</code> call <code>pow</code>.</p>
 
   <p>For <code>float</code>, <code>double</code> and <code>long double</code>,
   the <code>_std</code> and <code>_opp</code> versions call these functions in
   round-to-nearest mode and widen the result. The inclusion property holds if
   the functions are accurate to 4 ulp (units in the last place) in that mode.
+  <code>pow</code> for <code>long double</code> is widened further where its
+  error is known to be larger: with MinGW, and with a 128-bit format.
   For any other type, the functions should respect the current rounding mode
   fixed by a call to downward or upward.</p>
 

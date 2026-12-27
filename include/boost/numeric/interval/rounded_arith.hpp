@@ -15,9 +15,9 @@
 #include <boost/numeric/interval/detail/value_barrier.hpp>
 #include <boost/config/no_tr1/cmath.hpp>
 #include <boost/limits.hpp>
-#include <boost/type_traits/integral_constant.hpp>
-#include <boost/type_traits/is_floating_point.hpp>
-#include <boost/type_traits/remove_cv.hpp>
+#include <boost/mp11/algorithm.hpp>
+#include <boost/mp11/list.hpp>
+#include <type_traits>
 #if defined(_MSC_VER) && defined(_M_IX86) && _M_IX86_FP >= 1
 #  include <emmintrin.h>
 #endif
@@ -26,9 +26,17 @@ namespace boost {
 namespace numeric {
 namespace interval_lib {
 
+namespace detail {
+
+// Not std::is_floating_point: that may include __float128, which has no std functions.
+template<class T> using is_builtin_float =
+  mp11::mp_contains<mp11::mp_list<float, double, long double>, T>;
+
+} // namespace detail
+
 // Whether floor(x) and ceil(x), from std or found by ADL, are exact in every rounding mode.
 // Specialise it for a user type to have int_down and int_up use them, with no mode switch.
-template<class T> struct has_exact_floor: boost::is_floating_point<T> {};
+template<class T> struct has_exact_floor: detail::is_builtin_float<T> {};
 
 namespace detail {
 
@@ -37,11 +45,11 @@ namespace detail {
 // expression once for both ends of an interval (GCC bug 34678); reading one
 // operand afresh after the mode change makes each evaluation depend on a
 // value the compiler cannot reuse. Used by the rounded primitives below.
-template<class T> inline T reload_operand(const T& x, boost::false_type)
+template<class T> inline T reload_operand(const T& x, std::false_type)
 { return x; }
 // Integers too: their conversion to T rounds in the current mode. The
 // "memory" clobber keeps it after the mode change.
-template<class T> inline T reload_operand(const T& x, boost::true_type)
+template<class T> inline T reload_operand(const T& x, std::true_type)
 {
 #if defined(__GNUC__)
   T r_ = x;
@@ -56,12 +64,12 @@ template<class T> inline T reload_operand(const T& x, boost::true_type)
   return x;
 #endif
 }
-template<class T> inline typename boost::remove_cv<T>::type
+template<class T> inline typename std::remove_cv<T>::type
 reload_operand(const T& x)
 {
-  typedef typename boost::remove_cv<T>::type U;
+  typedef typename std::remove_cv<T>::type U;
   U y = x;
-  return reload_operand(y, boost::integral_constant<bool,
+  return reload_operand(y, std::integral_constant<bool,
     std::numeric_limits<U>::is_integer>());
 }
 inline float reload_operand(const float& x) { return value_barrier(x); }
@@ -74,16 +82,16 @@ inline long double reload_operand(const long double& x) { return value_barrier(x
 enum conv_kinds { conv_not_integer, conv_narrow, conv_exact, conv_signed, conv_unsigned };
 template<class T, class U> struct conv_kind {
   typedef std::numeric_limits<T> lt;
-  typedef std::numeric_limits<typename boost::remove_cv<U>::type> lu;
+  typedef std::numeric_limits<typename std::remove_cv<U>::type> lu;
   static const conv_kinds value =
-    boost::is_floating_point<T>::value && boost::is_floating_point<U>::value
+    is_builtin_float<T>::value && is_builtin_float<typename std::remove_cv<U>::type>::value
       && lu::digits > lt::digits ? conv_narrow
     : !lu::is_integer ? conv_not_integer
     : lt::is_specialized && lt::radix == 2 && lu::digits <= lt::digits ? conv_exact
     : lu::is_signed ? conv_signed : conv_unsigned;
 };
 template<conv_kinds K> struct conv_tag
-  : boost::integral_constant<conv_kinds, K> {};
+  : std::integral_constant<conv_kinds, K> {};
 
 // A narrowing conversion may run on another unit than T, so correct its result
 // instead of relying on the rounding mode.
@@ -227,16 +235,16 @@ struct rounded_arith_std: Rounding {
   T sqrt_up  (const T& x)
   { BOOST_UP(detail::sqrt_rounded(detail::reload_operand(x))); }
   T int_down(const T& x)
-  { return int_down(x, boost::integral_constant<bool, has_exact_floor<T>::value>()); }
-  T int_down(const T& x, boost::true_type)
+  { return int_down(x, std::integral_constant<bool, has_exact_floor<T>::value>()); }
+  T int_down(const T& x, std::true_type)
   { BOOST_NUMERIC_INTERVAL_using_math(floor); return floor(x); }
-  T int_down(const T& x, boost::false_type)
+  T int_down(const T& x, std::false_type)
   { BOOST_DN(this->to_int(detail::reload_operand(x))); }
   T int_up  (const T& x)
-  { return int_up(x, boost::integral_constant<bool, has_exact_floor<T>::value>()); }
-  T int_up  (const T& x, boost::true_type)
+  { return int_up(x, std::integral_constant<bool, has_exact_floor<T>::value>()); }
+  T int_up  (const T& x, std::true_type)
   { BOOST_NUMERIC_INTERVAL_using_math(ceil); return ceil(x); }
-  T int_up  (const T& x, boost::false_type)
+  T int_up  (const T& x, std::false_type)
   { BOOST_UP(this->to_int(detail::reload_operand(x))); }
 # undef BOOST_DN
 # undef BOOST_NR
@@ -266,7 +274,7 @@ struct rounded_arith_opp: Rounding {
   { return static_cast<T>(v); }
   template<class U> T conv_down(U const &v, detail::conv_tag<detail::conv_signed>)
   {
-    typedef std::numeric_limits<typename boost::remove_cv<U>::type> lv;
+    typedef std::numeric_limits<typename std::remove_cv<U>::type> lv;
     // Only a bounded two's complement type overflows; min() and max() mean
     // nothing when unbounded (cpp_int returns 0 for both).
     if (lv::is_bounded && (lv::min)() < -(lv::max)() && v == (lv::min)())
@@ -301,15 +309,15 @@ struct rounded_arith_opp: Rounding {
   T sqrt_up  (const T& x)
   { BOOST_UP(detail::sqrt_rounded(detail::reload_operand(x))); }
   T int_down(const T& x)
-  { return int_down(x, boost::integral_constant<bool, has_exact_floor<T>::value>()); }
-  T int_down(const T& x, boost::true_type)
+  { return int_down(x, std::integral_constant<bool, has_exact_floor<T>::value>()); }
+  T int_down(const T& x, std::true_type)
   { BOOST_NUMERIC_INTERVAL_using_math(floor); return floor(x); }
-  T int_down(const T& x, boost::false_type) { BOOST_UP_NEG(this->to_int(-x)); }
+  T int_down(const T& x, std::false_type) { BOOST_UP_NEG(this->to_int(-x)); }
   T int_up  (const T& x)
-  { return int_up(x, boost::integral_constant<bool, has_exact_floor<T>::value>()); }
-  T int_up  (const T& x, boost::true_type)
+  { return int_up(x, std::integral_constant<bool, has_exact_floor<T>::value>()); }
+  T int_up  (const T& x, std::true_type)
   { BOOST_NUMERIC_INTERVAL_using_math(ceil); return ceil(x); }
-  T int_up  (const T& x, boost::false_type) { BOOST_UP(this->to_int(x)); }
+  T int_up  (const T& x, std::false_type) { BOOST_UP(this->to_int(x)); }
 # undef BOOST_DN
 # undef BOOST_NR
 # undef BOOST_UP

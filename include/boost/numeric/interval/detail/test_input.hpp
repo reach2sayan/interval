@@ -10,6 +10,7 @@
 #ifndef BOOST_NUMERIC_INTERVAL_DETAIL_TEST_INPUT_HPP
 #define BOOST_NUMERIC_INTERVAL_DETAIL_TEST_INPUT_HPP
 
+#include <boost/config.hpp>
 #include <boost/numeric/interval/detail/interval_prototype.hpp>
 
 namespace boost {
@@ -77,6 +78,6 @@ bool test_input(const T& x, const T& y) {
 #define BOOST_NUMERIC_INTERVAL_begin(invalid)                                  \
   using I = interval<T, Policies>;                                             \
   if (invalid) return I::empty();                                              \
-  typename Policies::rounding rnd;
+  typename Policies::rounding rnd BOOST_ATTRIBUTE_UNUSED;
 
 #endif // BOOST_NUMERIC_INTERVAL_DETAIL_TEST_INPUT_HPP

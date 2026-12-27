@@ -89,7 +89,8 @@ void require(bool ok, char const* what, datum const& x, datum const& y)
  */
 
 enum kind { everywhere, square_root, quotient, reciprocal, set_operation,
-            logarithm, inverse_sine, area_cosine, area_tangent, tangent };
+            logarithm, inverse_sine, area_cosine, area_tangent, tangent,
+            power, angle };
 
 int expected(kind k, datum const& x, datum const& y, bool unary, I const& r)
 {
@@ -97,15 +98,21 @@ int expected(kind k, datum const& x, datum const& y, bool unary, I const& r)
   int local = 16;
   datum const& divisor = k == quotient ? y : x;
   if (k == set_operation) local = 4;                      // 5.7.1
-  if (x.empty() || (!unary && y.empty())) local = 4;      // (5): x must be nonempty
   if (k == square_root && x.lo < 0) local = 4;            // Table 4.1: [0, oo)
   if ((k == quotient || k == reciprocal) && divisor.lo <= 0 && divisor.hi >= 0) local = 4;
   if (k == logarithm && x.lo <= 0) local = 4;             // (0, oo)
   if (k == inverse_sine && !(x.lo >= -1 && x.hi <= 1)) local = 4;
   if (k == area_cosine && x.lo < 1) local = 4;            // [1, oo)
   if (k == area_tangent && !(x.lo > -1 && x.hi < 1)) local = 4;
+  if (k == power && !(x.lo > 0 || (x.lo == 0 && y.lo > 0))) local = 4;
+  if (k == angle && y.lo < 0) {                           // atan2(x, y) jumps at x = 0, y < 0
+    if (x.lo < 0 && x.hi >= 0) local = 8;                 // (5): f restricted to the box
+    else if (x.lo == 0) local = 12;                       // (5): f at each point of it
+  }
+  if (k == angle && x.lo <= 0 && x.hi >= 0 && y.lo <= 0 && y.hi >= 0) local = 4;
   // of the datums, only [-1, 1] and its parts are certain to be free of poles
   if (k == tangent && !(x.lo >= -1 && x.hi <= 1) && !(x.lo == x.hi && x.hi == 4)) local = 4;
+  if (x.empty() || (!unary && y.empty())) local = 4;      // (5): x must be nonempty
   bool const bounded = x.bounded() && (unary || y.bounded()) &&
                        r.lower() > -oo && r.upper() < oo;
   if (local == 16 && !bounded) local = 12;                // (5): com needs bounded x and f(x)
@@ -172,6 +179,8 @@ BINARY(op_add, everywhere, x + y)
 BINARY(op_sub, everywhere, x - y)
 BINARY(op_mul, everywhere, x * y)
 BINARY(op_div, quotient, x / y)
+BINARY(op_pow, power, pow(x, y))
+BINARY(op_atan2, angle, atan2(x, y))
 BINARY(op_min, everywhere, (min)(x, y))
 BINARY(op_max, everywhere, (max)(x, y))
 BINARY(op_intersect, set_operation, intersect(x, y))
@@ -393,6 +402,8 @@ int main()
   run_binary<op_sub>(all);
   run_binary<op_mul>(all);
   run_binary<op_div>(all);
+  run_binary<op_pow>(all);
+  run_binary<op_atan2>(all);
   run_binary<op_min>(all);
   run_binary<op_max>(all);
   run_binary<op_intersect>(all);
