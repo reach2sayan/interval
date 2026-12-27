@@ -78,8 +78,11 @@ interval<T, Policies> cos(const interval<T, Policies>& x)
   R tmp = fmod((const R&)x, pi2);
   if (width(tmp) >= pi2.lower())
     return I(static_cast<T>(-1), static_cast<T>(1), true); // we are covering a full period
-  if (tmp.lower() >= interval_lib::constants::pi_upper<T>())
-    return -cos(tmp - interval_lib::pi<R>());
+  bool negate = false; // cos(x) = -cos(x - pi)
+  while (tmp.lower() >= interval_lib::constants::pi_upper<T>()) {
+    tmp -= interval_lib::pi<R>();
+    negate = !negate;
+  }
   T l = tmp.lower();
   T u = tmp.upper();
 
@@ -91,7 +94,8 @@ interval<T, Policies> cos(const interval<T, Policies>& x)
   const T nearest_peak = decreasing ? l
     : min BOOST_PREVENT_MACRO_SUBSTITUTION(rnd.sub_down(pi2.lower(), u), l);
   interval_lib::detail::libm_scope_t<typename R::traits_type::rounding> libm;
-  return I(decreasing ? libm.cos_down(u) : static_cast<T>(-1), libm.cos_up(nearest_peak), true);
+  const I r(decreasing ? libm.cos_down(u) : static_cast<T>(-1), libm.cos_up(nearest_peak), true);
+  return negate ? -r : r;
 }
 
 template<class T, class Policies> inline

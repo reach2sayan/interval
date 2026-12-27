@@ -88,15 +88,16 @@ struct mxcsr_asm
 #endif
   }
 
-  static unsigned mxcsr_get()
+  // By reference: a copy through a register delays the later ldmxcsr.
+  static void mxcsr_get(unsigned& r)
   {
-    unsigned r = 0;
     if (present())
       __asm__ __volatile__ ("stmxcsr %0" : "=m"(r));
-    return r;
+    else
+      r = 0;
   }
 
-  static void mxcsr_set(unsigned r)
+  static void mxcsr_set(const unsigned& r)
   {
     if (present())
       __asm__ __volatile__ ("ldmxcsr %0" : : "m"(r) : "memory");

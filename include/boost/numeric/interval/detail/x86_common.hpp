@@ -90,7 +90,7 @@ template<class B> struct x87_restore_none
 // For targets without SSE arithmetic.
 struct mxcsr_none
 {
-  static unsigned mxcsr_get() { return 0; }
+  static void mxcsr_get(unsigned& r) { r = 0; }
   static void mxcsr_set(unsigned) {}
 };
 

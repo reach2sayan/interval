@@ -446,6 +446,10 @@ interval<T, Policies> square(const interval<T, Policies>& x)
   BOOST_NUMERIC_INTERVAL_begin(interval_lib::detail::test_input(x))
   const T& xl = x.lower();
   const T& xu = x.upper();
+  if (interval_lib::detail::is_builtin_float<T>::value) {
+    const I a = abs(x);
+    return I(rnd.mul_down(a.lower(), a.lower()), rnd.mul_up(a.upper(), a.upper()), true);
+  }
   return interval_lib::user::is_neg(xu) ? I(rnd.mul_down(xu, xu), rnd.mul_up(xl, xl), true)
        : interval_lib::user::is_pos(xl) ? I(rnd.mul_down(xl, xl), rnd.mul_up(xu, xu), true)
        : I(static_cast<T>(0), -xl > xu ? rnd.mul_up(xl, xl) : rnd.mul_up(xu, xu), true);

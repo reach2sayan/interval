@@ -62,7 +62,7 @@ struct x86_rounding_control: x86_rounding, x86_x87_restore, x86_mxcsr
   {
     x86_rounding::get_rounding_mode(mode.x87_cw);
     mode.x87_flags = x87_flags_get();
-    mode.mxcsr = mxcsr_get();
+    mxcsr_get(mode.mxcsr);
   }
 
   static void set_rounding_mode(const rounding_mode& mode)
@@ -91,8 +91,8 @@ struct x86_rounding_control: x86_rounding, x86_x87_restore, x86_mxcsr
 struct x86_sse_rounding_control: x86_mxcsr
 {
   using rounding_mode = unsigned;
-  static void get_rounding_mode(rounding_mode& mode) { mode = mxcsr_get(); }
-  static void set_rounding_mode(rounding_mode mode)  { mxcsr_set(mode); }
+  static void get_rounding_mode(rounding_mode& mode) { mxcsr_get(mode); }
+  static void set_rounding_mode(const rounding_mode& mode) { mxcsr_set(mode); }
   static void set(unsigned short cw)
   { mxcsr_set(mxcsr_masked | ((cw & x87_rc_mask) >> x87_rc_shift) << mxcsr_rc_shift); }
   static void to_nearest()  { set(x87_rc_nearest); }

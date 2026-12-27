@@ -13,6 +13,7 @@
 
 #include <boost/numeric/interval/utility_fwd.hpp>
 #include <boost/numeric/interval/detail/test_input.hpp>
+#include <boost/numeric/interval/rounded_arith.hpp>
 #include <boost/numeric/interval/detail/bugs.hpp>
 #include <algorithm>
 #include <utility>
@@ -88,6 +89,16 @@ interval<T, Policies> widen(const interval<T, Policies>& x, const T& v)
   return interval<T, Policies>(rnd.sub_down(x.lower(), v),
                                rnd.add_up  (x.upper(), v), true);
 }
+
+namespace interval_lib {
+namespace detail {
+
+// By value: compilers turn std::min and std::max into a branch more often.
+template<class T> inline T min_of(T x, T y) { return x < y ? x : y; }
+template<class T> inline T max_of(T x, T y) { return x > y ? x : y; }
+
+} // namespace detail
+} // namespace interval_lib
 
 /*
  * Set-like operations
@@ -168,6 +179,11 @@ interval<T, Policies> intersect(const interval<T, Policies>& x,
   BOOST_USING_STD_MAX();
   if (interval_lib::detail::test_input(x, y))
     return interval<T, Policies>::empty();
+  if (interval_lib::detail::is_builtin_float<T>::value) {
+    const T l = interval_lib::detail::max_of(x.lower(), y.lower());
+    const T u = interval_lib::detail::min_of(x.upper(), y.upper());
+    return l <= u ? interval<T, Policies>(l, u, true) : interval<T, Policies>::empty();
+  }
   const T& l = max BOOST_PREVENT_MACRO_SUBSTITUTION(x.lower(), y.lower());
   const T& u = min BOOST_PREVENT_MACRO_SUBSTITUTION(x.upper(), y.upper());
   if (l <= u) return interval<T, Policies>(l, u, true);
@@ -261,6 +277,11 @@ interval<T, Policies> abs(const interval<T, Policies>& x)
   typedef interval<T, Policies> I;
   if (interval_lib::detail::test_input(x))
     return I::empty();
+  if (interval_lib::detail::is_builtin_float<T>::value) { // no branch on the signs
+    using interval_lib::detail::max_of;
+    const T nl = -x.lower(), nu = -x.upper();
+    return I(max_of(max_of(x.lower(), nu), static_cast<T>(0)), max_of(nl, x.upper()), true);
+  }
   if (!interval_lib::user::is_neg(x.lower())) return x;
   if (!interval_lib::user::is_pos(x.upper())) return -x;
   BOOST_USING_STD_MAX();

@@ -133,11 +133,11 @@ typedef x87_restore_asm x86_x87_restore;
 // set there too, since _control87 reads it along with the x87 word.
 struct mxcsr_asm
 {
-  static unsigned mxcsr_get()
+  static void mxcsr_get(unsigned& mode)
   {
     unsigned r;
     __asm { stmxcsr r }
-    return r;
+    mode = r;
   }
 
   static void mxcsr_set(unsigned r) { __asm { ldmxcsr r } }
@@ -149,7 +149,7 @@ typedef x87_restore_none<x86_rounding> x86_x87_restore;
 
 struct mxcsr_intrinsics
 {
-  static unsigned mxcsr_get() { return _mm_getcsr(); }
+  static void mxcsr_get(unsigned& r) { r = _mm_getcsr(); }
   static void mxcsr_set(unsigned r) { _mm_setcsr(r); }
 };
 typedef mxcsr_intrinsics x86_mxcsr;
