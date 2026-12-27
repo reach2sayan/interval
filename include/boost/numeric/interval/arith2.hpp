@@ -111,8 +111,8 @@ template<class T> inline T round_ties_to_even(exact_int_rounding<T>&, const T& x
 {
   using std::floor;
   const T n = floor(x), d = x - n, half = static_cast<T>(0.5);
-  bool up = d > half;
-  if (d == half) up = n - 2 * floor(n / 2) != 0; // odd
+  const bool up = (d == half) ? n - 2 * floor(n / 2) != 0 // odd
+                              : d > half;
   return n + static_cast<T>(up);
 }
 
@@ -162,26 +162,18 @@ interval<T, Policies> fma(const interval<T, Policies>& x, const interval<T, Poli
 
   if (!(xn || xp) || !(yn || yp)) // a factor is [0, 0]
     return z;
-  if (xn && xp) {
-    if (yn && yp)               // M * M
-      return I(min BOOST_PREVENT_MACRO_SUBSTITUTION(rnd.fma_down(xl, yu, zl), rnd.fma_down(xu, yl, zl)),
-               max BOOST_PREVENT_MACRO_SUBSTITUTION(rnd.fma_up  (xl, yl, zu), rnd.fma_up  (xu, yu, zu)), true);
-    if (yn)                     // M * N
-      return I(rnd.fma_down(xu, yl, zl), rnd.fma_up(xl, yl, zu), true);
-    return I(rnd.fma_down(xl, yu, zl), rnd.fma_up(xu, yu, zu), true); // M * P
-  }
-  if (xn) {
-    if (yn && yp)               // N * M
-      return I(rnd.fma_down(xl, yu, zl), rnd.fma_up(xl, yl, zu), true);
-    if (yn)                     // N * N
-      return I(rnd.fma_down(xu, yu, zl), rnd.fma_up(xl, yl, zu), true);
-    return I(rnd.fma_down(xl, yu, zl), rnd.fma_up(xu, yl, zu), true); // N * P
-  }
-  if (yn && yp)                 // P * M
-    return I(rnd.fma_down(xu, yl, zl), rnd.fma_up(xu, yu, zu), true);
-  if (yn)                       // P * N
-    return I(rnd.fma_down(xu, yl, zl), rnd.fma_up(xl, yu, zu), true);
-  return I(rnd.fma_down(xl, yl, zl), rnd.fma_up(xu, yu, zu), true);   // P * P
+  if (xn && xp)
+    return (yn && yp) ? I(min BOOST_PREVENT_MACRO_SUBSTITUTION(rnd.fma_down(xl, yu, zl), rnd.fma_down(xu, yl, zl)),
+                          max BOOST_PREVENT_MACRO_SUBSTITUTION(rnd.fma_up  (xl, yl, zu), rnd.fma_up  (xu, yu, zu)), true) // M * M
+         : yn         ? I(rnd.fma_down(xu, yl, zl), rnd.fma_up(xl, yl, zu), true)  // M * N
+                      : I(rnd.fma_down(xl, yu, zl), rnd.fma_up(xu, yu, zu), true); // M * P
+  if (xn)
+    return (yn && yp) ? I(rnd.fma_down(xl, yu, zl), rnd.fma_up(xl, yl, zu), true)  // N * M
+         : yn         ? I(rnd.fma_down(xu, yu, zl), rnd.fma_up(xl, yl, zu), true)  // N * N
+                      : I(rnd.fma_down(xl, yu, zl), rnd.fma_up(xu, yl, zu), true); // N * P
+  return   (yn && yp) ? I(rnd.fma_down(xu, yl, zl), rnd.fma_up(xu, yu, zu), true)  // P * M
+         : yn         ? I(rnd.fma_down(xu, yl, zl), rnd.fma_up(xl, yu, zu), true)  // P * N
+                      : I(rnd.fma_down(xl, yl, zl), rnd.fma_up(xu, yu, zu), true); // P * P
 }
 
 namespace interval_lib {
@@ -277,21 +269,17 @@ interval<T, Policies> division_part1(const interval<T, Policies>& x,
 {
   typedef interval<T, Policies> I;
   b = false;
-  if (detail::test_input(x, y))
-    return I::empty();
+  if (detail::test_input(x, y)) return I::empty();
   if (zero_in(y))
+  {
     if (!user::is_zero(y.lower()))
-      if (!user::is_zero(y.upper()))
-        return detail::div_zero_part1(x, y, b);
-      else
-        return detail::div_negative(x, y.lower());
+      return (!user::is_zero(y.upper())) ? detail::div_zero_part1(x, y, b)
+                                         : detail::div_negative(x, y.lower());
     else
-      if (!user::is_zero(y.upper()))
-        return detail::div_positive(x, y.upper());
-      else
-        return I::empty();
-  else
-    return detail::div_non_zero(x, y);
+      return (!user::is_zero(y.upper())) ? detail::div_positive(x, y.upper())
+                                         : I::empty();
+  }
+  else return detail::div_non_zero(x, y);
 }
 
 template<class T, class Policies> inline
@@ -309,17 +297,19 @@ interval<T, Policies> multiplicative_inverse(const interval<T, Policies>& x)
   if (zero_in(x)) {
     typedef typename Policies::checking checking;
     if (!user::is_zero(x.lower()))
-      if (!user::is_zero(x.upper()))
-        return I::whole();
-      else
-        return I(checking::neg_inf(), rnd.div_up(one, x.lower()), true);
+    {
+      return (!user::is_zero(x.upper()))
+           ? I::whole()
+           : I(checking::neg_inf(), rnd.div_up(one, x.lower()), true);
+    }
     else
-      if (!user::is_zero(x.upper()))
-        return I(rnd.div_down(one, x.upper()), checking::pos_inf(), true);
-      else
-        return I::empty();
-  } else 
-    return I(rnd.div_down(one, x.upper()), rnd.div_up(one, x.lower()), true);
+    {
+      return (!user::is_zero(x.upper()))
+           ? I(rnd.div_down(one, x.upper()), checking::pos_inf(), true)
+           : I::empty();
+    }
+  }
+  else return I(rnd.div_down(one, x.upper()), rnd.div_up(one, x.lower()), true);
 }
 
 namespace detail {
@@ -367,30 +357,39 @@ interval<T, Policies> pow(const interval<T, Policies>& x, int pwr)
     return I::empty();
 
   if (pwr == 0)
-    if (interval_lib::user::is_zero(x.lower())
-        && interval_lib::user::is_zero(x.upper()))
-      return I::empty();
-    else
-      return I(static_cast<T>(1));
-  else if (pwr < 0)
+  {
+    return (interval_lib::user::is_zero(x.lower()) &&
+            interval_lib::user::is_zero(x.upper()))
+               ? I::empty()
+               : I(static_cast<T>(1));
+  }
+
+  else if (pwr < 0) {
     return interval_lib::multiplicative_inverse(pow(x, -pwr));
+  }
+
 
   typename Policies::rounding rnd;
   
-  if (interval_lib::user::is_neg(x.upper())) {        // [-2,-1]
+  if (interval_lib::user::is_neg(x.upper()))
+  {        // [-2,-1]
     T yl = pow_dn(static_cast<T>(-x.upper()), pwr, rnd);
     T yu = pow_up(static_cast<T>(-x.lower()), pwr, rnd);
-    if (pwr & 1)     // [-2,-1]^1
-      return I(-yu, -yl, true);
-    else             // [-2,-1]^2
-      return I(yl, yu, true);
-  } else if (interval_lib::user::is_neg(x.lower())) { // [-1,1]
-    if (pwr & 1) {   // [-1,1]^1
-      return I(-pow_up(static_cast<T>(-x.lower()), pwr, rnd), pow_up(x.upper(), pwr, rnd), true);
-    } else {         // [-1,1]^2
-      return I(static_cast<T>(0), pow_up(max BOOST_PREVENT_MACRO_SUBSTITUTION(static_cast<T>(-x.lower()), x.upper()), pwr, rnd), true);
-    }
-  } else {                                // [1,2]
+    return (pwr & 1) ? I(-yu, -yl, true)              /* [-2,-1]^1*/
+                     : I(yl, yu, true);               /* [-2,-1]^2*/
+  }
+  else if (interval_lib::user::is_neg(x.lower()))
+  { // [-1,1]
+    return (pwr & 1) ? I(-pow_up(static_cast<T>(-x.lower()), pwr, rnd),
+                         pow_up(x.upper(), pwr, rnd), true) // [-1,1]^1
+                     : I(static_cast<T>(0),
+                         pow_up(max BOOST_PREVENT_MACRO_SUBSTITUTION(
+                                    static_cast<T>(-x.lower()), x.upper()),
+                                pwr, rnd), /* [-1,1]^2 */
+                         true);
+  }
+  else
+  { // [1,2]
     return I(pow_dn(x.lower(), pwr, rnd), pow_up(x.upper(), pwr, rnd), true);
   }
 }
@@ -410,12 +409,9 @@ interval<T, Policies> square(const interval<T, Policies>& x)
   BOOST_NUMERIC_INTERVAL_begin(interval_lib::detail::test_input(x))
   const T& xl = x.lower();
   const T& xu = x.upper();
-  if (interval_lib::user::is_neg(xu))
-    return I(rnd.mul_down(xu, xu), rnd.mul_up(xl, xl), true);
-  else if (interval_lib::user::is_pos(x.lower()))
-    return I(rnd.mul_down(xl, xl), rnd.mul_up(xu, xu), true);
-  else
-    return I(static_cast<T>(0), (-xl > xu ? rnd.mul_up(xl, xl) : rnd.mul_up(xu, xu)), true);
+  return interval_lib::user::is_neg(xu) ? I(rnd.mul_down(xu, xu), rnd.mul_up(xl, xl), true)
+       : interval_lib::user::is_pos(xl) ? I(rnd.mul_down(xl, xl), rnd.mul_up(xu, xu), true)
+       : I(static_cast<T>(0), -xl > xu ? rnd.mul_up(xl, xl) : rnd.mul_up(xu, xu), true);
 }
 
 namespace interval_lib {
@@ -443,8 +439,8 @@ typename I::base_type root_aux_dn(typename I::base_type const &x, int k)
   typename Policies::rounding rnd;
   T one(1);
   if (x > one) return root_aux<I>(x, k).lower();
-  if (x == one) return one;
-  return rnd.div_down(one, root_aux<I>(rnd.div_up(one, x), k).upper());
+  return (x == one) ? one
+                    : rnd.div_down(one, root_aux<I>(rnd.div_up(one, x), k).upper());
 }
 
 template< class I > inline // x is positive and k bigger than one
@@ -455,8 +451,8 @@ typename I::base_type root_aux_up(typename I::base_type const &x, int k)
   typename Policies::rounding rnd;
   T one(1);
   if (x > one) return root_aux<I>(x, k).upper();
-  if (x == one) return one;
-  return rnd.div_up(one, root_aux<I>(rnd.div_down(one, x), k).lower());
+  return (x == one) ? one
+                    : rnd.div_up(one, root_aux<I>(rnd.div_down(one, x), k).lower());
 }
 
 } // namespace detail
@@ -471,28 +467,25 @@ interval<T, Policies> nth_root(interval<T, Policies> const &x, int k)
   if (k == 1) return x;
   typename Policies::rounding rnd;
   typedef typename interval_lib::unprotect<I>::type R;
-  if (!interval_lib::user::is_pos(x.upper())) {
-    if (interval_lib::user::is_zero(x.upper())) {
+  if (!interval_lib::user::is_pos(x.upper()))
+  {
+    if (interval_lib::user::is_zero(x.upper()))
+    {
       T zero(0);
-      if (!(k & 1) || interval_lib::user::is_zero(x.lower())) // [-1,0]^/2 or [0,0]
-        return I(zero, zero, true);
-      else               // [-1,0]^/3
-        return I(-interval_lib::detail::root_aux_up<R>(-x.lower(), k), zero, true);
-    } else if (!(k & 1)) // [-2,-1]^/2
-      return I::empty();
-    else {               // [-2,-1]^/3
-      return I(-interval_lib::detail::root_aux_up<R>(-x.lower(), k),
-               -interval_lib::detail::root_aux_dn<R>(-x.upper(), k), true);
+      return (!(k & 1) || interval_lib::user::is_zero(x.lower()))
+           ? I(zero, zero, true)                                                  // [-1,0]^/2 or [0,0]
+           : I(-interval_lib::detail::root_aux_up<R>(-x.lower(), k), zero, true); // [-1,0]^/3
     }
+    return !(k & 1) ? I::empty()                                                  // [-2,-1]^/2
+                    : I(-interval_lib::detail::root_aux_up<R>(-x.lower(), k),
+                        -interval_lib::detail::root_aux_dn<R>(-x.upper(), k), true); // [-2,-1]^/3
   }
   T u = interval_lib::detail::root_aux_up<R>(x.upper(), k);
   if (!interval_lib::user::is_pos(x.lower()))
-    if (!(k & 1) || interval_lib::user::is_zero(x.lower())) // [-1,1]^/2 or [0,1]
-      return I(static_cast<T>(0), u, true);
-    else                 // [-1,1]^/3
-      return I(-interval_lib::detail::root_aux_up<R>(-x.lower(), k), u, true);
-  else                   // [1,2]
-    return I(interval_lib::detail::root_aux_dn<R>(x.lower(), k), u, true);
+    return (!(k & 1) || interval_lib::user::is_zero(x.lower()))
+         ? I(static_cast<T>(0), u, true)                                          // [-1,1]^/2 or [0,1]
+         : I(-interval_lib::detail::root_aux_up<R>(-x.lower(), k), u, true);      // [-1,1]^/3
+  return I(interval_lib::detail::root_aux_dn<R>(x.lower(), k), u, true);          // [1,2]
 }
 
 } // namespace numeric
