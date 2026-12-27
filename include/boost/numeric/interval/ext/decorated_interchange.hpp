@@ -42,7 +42,9 @@ template<class I> void check_zeros(double l, double u)
   static_assert(std::is_same<typename I::base_type, double>::value,
                 "the encoding is defined for binary64 bounds only");
   if ((l == 0 && !std::signbit(l)) || (u == 0 && std::signbit(u)))
+  {
     signal<typename I::traits_type>(invalid_operand);
+  }
 }
 
 constexpr bool is_decoration(unsigned char d) { return d <= 16 && d % 4 == 0; }

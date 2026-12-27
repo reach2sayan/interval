@@ -40,11 +40,8 @@ template<class T> constexpr bool less_or_same_infinity(T x, T y)
 
 template<class T, class Policies> T inf(interval<T, Policies> const& x)
 {
-  if (numeric::empty(x))
-  {
-    return detail::infinity<T>();
-  }
-  return x.lower() == 0 ? -T(0) : x.lower();
+  return (numeric::empty(x)) ? detail::infinity<T>() :
+                               x.lower() == 0 ? -T(0) : x.lower();
 }
 
 template<class T, class Policies> T sup(interval<T, Policies> const& x)
@@ -91,9 +88,8 @@ template<class T, class Policies> T mig(interval<T, Policies> const& x)
 template<class T, class Policies>
 bool interior(interval<T, Policies> const& x, interval<T, Policies> const& y)
 {
-  if (numeric::empty(x)) return true;
-  return !numeric::empty(y) && detail::less_or_same_infinity(y.lower(), x.lower())
-                            && detail::less_or_same_infinity(x.upper(), y.upper());
+  return (numeric::empty(x)) || (!numeric::empty(y) && detail::less_or_same_infinity(y.lower(), x.lower())
+                            && detail::less_or_same_infinity(x.upper(), y.upper()));
 }
 
 template<class T, class Policies>

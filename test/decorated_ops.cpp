@@ -53,6 +53,7 @@ Any dec(double l, double u, decoration d = com) { return set_dec(I(l, u), d); }
 template<class J> J sum3(J const& x, J const& y, J const& z) { return x + y + z; }
 int count = 0;
 I counted(I const& x) { ++count; return x; }
+I sqrt_plus_1(I const& x) { return sqrt(x) + 1.0; }
 
 template<class X> void test_std_names(X const& x)
 {
@@ -208,7 +209,7 @@ int main()
   BOOST_TEST(is<Nai>(decorate<continuous_everywhere>(sum3, a, n, c)));
   BOOST_TEST(is<Com>(decorate<continuous_everywhere, stays_bounded>(counted, c)));
   BOOST_TEST_EQ(count, 1);
-  CHECK(decorate<nonnegative>([](I const& x) { return sqrt(x) + 1.0; }, a),
+  CHECK(decorate<nonnegative>(sqrt_plus_1, a),
         2, 2.4142135623730954, com);
 
   // each layer adds one level to the one it wraps
