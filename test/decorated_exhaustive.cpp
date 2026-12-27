@@ -23,7 +23,8 @@ namespace dec = boost::numeric::interval_lib::decorations;
 namespace il = boost::numeric::interval_lib;
 using dec::decoration;
 
-#ifndef BOOST_NUMERIC_INTERVAL_TEST_BOUND_TYPE // 1788.1 defines double only; the others check that nothing depends on it
+// 1788.1 defines double only; the others check that nothing depends on it
+#ifndef BOOST_NUMERIC_INTERVAL_TEST_BOUND_TYPE
 #define BOOST_NUMERIC_INTERVAL_TEST_BOUND_TYPE double
 #endif
 using T = BOOST_NUMERIC_INTERVAL_TEST_BOUND_TYPE;
@@ -173,7 +174,8 @@ int seen[17];
 
 // r is the decorated result, b what the existing function returns
 template<class B>
-void check(kind k, dec::decorated<I, B> const& r, I const& b, datum const& x, datum const& y, bool unary)
+void check(kind k, dec::decorated<I, B> const& r, I const& b, datum const& x, datum const& y,
+           bool unary)
 {
   require(dec::test_exceptions() == 0, "raised an exception", x, y);
   int const d = static_cast<int>(decoration_part(r)), e = expected(k, x, y, unary, b);
@@ -265,10 +267,12 @@ bool strictly(T x, T y) // <' of Table 4.5
 }
 
 // 7.3 is binary64 only
-template<class P> void check_interchange(dec::decorated<bn::interval<double, P> > const& a, datum const& x)
+template<class P>
+void check_interchange(dec::decorated<bn::interval<double, P> > const& a, datum const& x)
 {
   using J = bn::interval<double, P>;
-  dec::decorated<J> const c = dec::from_octets<boost::endian::order::big, J>(dec::to_octets<boost::endian::order::big>(a));
+  using boost::endian::order;
+  dec::decorated<J> const c = dec::from_octets<order::big, J>(dec::to_octets<order::big>(a));
   require(same_number(dec::inf(c), dec::inf(a)) && same_number(dec::sup(c), dec::sup(a)) &&
           decoration_part(c) == decoration_part(a), "interchange", x, x);
 }
@@ -282,8 +286,10 @@ void run_functions(std::vector<datum> const& all)
     Any const a = make(x);
     I const b = bare(x);
     bool const none = x.nai() || x.empty();
-    require(same_number(dec::inf(a), x.nai() ? nan : x.empty() ? oo : x.lo == 0 ? -T(0) : x.lo), "inf", x, x);
-    require(same_number(dec::sup(a), x.nai() ? nan : x.empty() ? -oo : x.hi == 0 ? T(0) : x.hi), "sup", x, x);
+    require(same_number(dec::inf(a), x.nai() ? nan : x.empty() ? oo : x.lo == 0 ? -T(0) : x.lo),
+            "inf", x, x);
+    require(same_number(dec::sup(a), x.nai() ? nan : x.empty() ? -oo : x.hi == 0 ? T(0) : x.hi),
+            "sup", x, x);
     T const n[] = { dec::mid(a), dec::rad(a), dec::wid(a), dec::mag(a), dec::mig(a) };
     T const m[] = { dec::mid(b), dec::rad(b), dec::wid(b), dec::mag(b), dec::mig(b) };
     for (int k = 0; k < 5; ++k) {
@@ -325,7 +331,8 @@ void run_functions(std::vector<datum> const& all)
 void run_loop()
 {
   Any x = dec::new_dec(I(1, 2));
-  dec::decorated<I, dec::com_dec_t> const half_num = dec::constant<I, 1>(), two = dec::constant<I, 2>();
+  dec::decorated<I, dec::com_dec_t> const half_num = dec::constant<I, 1>(),
+                                             two = dec::constant<I, 2>();
   for (int k = 0; k < 10; ++k) {
     Any const m = dec::new_dec(I(dec::mid(x)));
     x = intersect(x, m - (m * m - two) / (two * x));
@@ -399,7 +406,8 @@ int main()
   run_loop();
 
   std::cout << all.size() << " datums, " << checks << " checks, results: " << seen[16] << " com, "
-            << seen[12] << " dac, " << seen[8] << " def, " << seen[4] << " trv, " << seen[0] << " NaI\n";
+            << seen[12] << " dac, " << seen[8] << " def, " << seen[4] << " trv, "
+            << seen[0] << " NaI\n";
   BOOST_TEST_EQ(failures, 0);
   for (int d = 0; d <= 16; d += 4) BOOST_TEST_GT(seen[d], 0);
   return boost::report_errors();

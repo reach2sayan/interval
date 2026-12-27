@@ -25,14 +25,14 @@ namespace decorations {
 
 namespace detail {
 
-template<class T> T infinity() { return std::numeric_limits<T>::infinity(); }
-template<class T> T nan() { return std::numeric_limits<T>::quiet_NaN(); }
+template<class T> constexpr T infinity() { return std::numeric_limits<T>::infinity(); }
+template<class T> constexpr T nan() { return std::numeric_limits<T>::quiet_NaN(); }
 
 // 0 is returned as +0, except by inf.
-template<class T> T plus_zero(T x) { return x == 0 ? T(0) : x; }
+template<class T> constexpr T plus_zero(T x) { return x == 0 ? T(0) : x; }
 
 // <', which also holds between equal infinities (Table 4.5)
-template<class T> bool less_or_same_infinity(T x, T y)
+template<class T> constexpr bool less_or_same_infinity(T x, T y)
 {
   return x < y || (x == y && (x == infinity<T>() || x == -infinity<T>()));
 }

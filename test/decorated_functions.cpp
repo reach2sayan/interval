@@ -52,9 +52,11 @@ numeric_case const numeric_cases[] = {
   { I(-2, -0.),          -2,        0.,       -1,       1,    2,    2,       0. },
   { I(-2 * tiny, tiny),  -2 * tiny, tiny,     0.,       2 * tiny, 3 * tiny, 2 * tiny, 0. },
   { I(-DBL_MAX, DBL_MAX), -DBL_MAX, DBL_MAX,  0.,       DBL_MAX, oo, DBL_MAX, 0. },
-  { I(DBL_MAX / 2, DBL_MAX), DBL_MAX / 2, DBL_MAX, 0.75 * DBL_MAX, std::ldexp(1., 1022), DBL_MAX / 2,
+  { I(DBL_MAX / 2, DBL_MAX), DBL_MAX / 2, DBL_MAX, 0.75 * DBL_MAX, std::ldexp(1., 1022),
+    DBL_MAX / 2,
     DBL_MAX, DBL_MAX / 2 },
-  { I(1, 1 + DBL_EPSILON), 1,       1 + DBL_EPSILON, 1, DBL_EPSILON, DBL_EPSILON, 1 + DBL_EPSILON, 1 }
+  { I(1, 1 + DBL_EPSILON), 1,       1 + DBL_EPSILON, 1, DBL_EPSILON, DBL_EPSILON,
+    1 + DBL_EPSILON, 1 }
 };
 
 #define CHECK_NUMERIC(f)                                                         \

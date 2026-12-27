@@ -31,11 +31,11 @@ namespace detail {
 static_assert(std::numeric_limits<double>::is_iec559 && sizeof(double) == 8,
               "the encoding needs binary64");
 
-inline bool is_empty_pair(double l, double u)
+constexpr bool is_empty_pair(double l, double u)
 {
   return l == infinity<double>() && u == -infinity<double>();
 }
-inline bool is_interval_pair(double l, double u)
+constexpr bool is_interval_pair(double l, double u)
 {
   return l <= u && l < infinity<double>() && u > -infinity<double>();
 }
@@ -51,7 +51,7 @@ template<class I> I checked_zeros(double l, double u)
   return x;
 }
 
-inline bool is_decoration(unsigned char d) { return d <= 16 && d % 4 == 0; }
+constexpr bool is_decoration(unsigned char d) { return d <= 16 && d % 4 == 0; }
 
 } // namespace detail
 

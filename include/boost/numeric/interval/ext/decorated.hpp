@@ -130,9 +130,9 @@ namespace detail {
 
 struct access;
 
-inline bool satisfies(decoration, any_dec_t)   { return true; }
-inline bool satisfies(decoration d, ill_dec_t) { return d == decoration::ill; }
-template<class Tag> bool satisfies(decoration d, Tag) { return d >= Tag::value(); }
+constexpr bool satisfies(decoration, any_dec_t)   { return true; }
+constexpr bool satisfies(decoration d, ill_dec_t) { return d == decoration::ill; }
+template<class Tag> constexpr bool satisfies(decoration d, Tag) { return d >= Tag::value(); }
 
 } // namespace detail
 
@@ -157,23 +157,24 @@ public:
   // Conversions only weaken the static bound; visit() strengthens it.
   template<class B, class = typename std::enable_if<
     std::is_base_of<AtLeast, B>::value && !std::is_same<AtLeast, B>::value>::type>
-  decorated(decorated<interval_type, B> const& r): x{r.x}, d{r.d}, reason{r.reason} {}
+  decorated(decorated<interval_type, B> const& r)
+    : bare_interval{r.bare_interval}, decor{r.decor}, reason{r.reason} {}
 
   // False for NaI only; Empty is a value.
-  explicit operator bool() const { return d != decoration::ill; }
+  explicit operator bool() const { return decor != decoration::ill; }
 
 private:
   template<class, class> friend class decorated;
   friend struct detail::access;
 
-  decorated(interval_type const& x_, decoration d_, unsigned reason_)
-    : x{x_}, d{d_}, reason{static_cast<unsigned char>(reason_)}
+  decorated(interval_type const& x, decoration d, unsigned reason_)
+    : bare_interval{x}, decor{d}, reason{static_cast<unsigned char>(reason_)}
   {
     BOOST_ASSERT(detail::satisfies(d, AtLeast()));
   }
 
-  interval_type x;
-  decoration d;
+  interval_type bare_interval;
+  decoration decor;
   unsigned char reason; // of NaI: the exceptions that led to it (5.3)
 };
 
@@ -188,25 +189,32 @@ struct access
   template<class B, class T, class Policies>
   static decorated<interval<T, Policies>, B> make(interval<T, Policies> const& x, decoration d,
                                                   unsigned reason = 0)
-  { return decorated<interval<T, Policies>, B>(x, d, reason); }
+  {
+    return decorated<interval<T, Policies>, B>(x, d, reason);
+  }
   template<class Tag, class T, class Policies, class B>
   static decorated<interval<T, Policies>, Tag> cast(decorated<interval<T, Policies>, B> const& x)
-  { return decorated<interval<T, Policies>, Tag>(x.x, x.d, x.reason); }
+  {
+    return decorated<interval<T, Policies>, Tag>(x.bare_interval, x.decor, x.reason);
+  }
   template<class T, class Policies, class B>
   static interval<T, Policies> const& bare(decorated<interval<T, Policies>, B> const& x)
-  { return x.x; }
+  {
+    return x.bare_interval;
+  }
   template<class T, class Policies, class B>
-  static decoration dec(decorated<interval<T, Policies>, B> const& x) { return x.d; }
+  static decoration dec(decorated<interval<T, Policies>, B> const& x)
+  {
+    return x.decor;
+  }
   template<class T, class Policies, class B>
   static unsigned reason(decorated<interval<T, Policies>, B> const& x) { return x.reason; }
 };
 
-// T, once per argument. Not deduced, so the other arguments select an overload.
-template<class T, class... B> struct bare_type { using type = T; };
-
 template<class R, class... X> using function_of = R (*)(X const&...);
+// Not deduced, so the other arguments select an overload. One I for each B.
 template<class R, class I, class... B>
-using bare_query = typename bare_type<R>::type (*)(typename bare_type<I, B>::type const&...);
+using bare_query = typename mp11::mp_identity<R>::type (*)(mp11::mp_if_c<true, I, B> const&...);
 template<class I, class... B> using bare_function = bare_query<I, I, B...>;
 
 template<class T, class Policies> bool is_bounded(interval<T, Policies> const& x)
@@ -234,8 +242,7 @@ decorated<interval<T, Policies>, B> assemble(interval<T, Policies> const& x, dec
     signal<Policies>(invalid_operand);
     return access::make<B>(I::empty(), decoration::ill, invalid_operand);
   }
-
-  if (d == decoration::com && !is_bounded(x))
+  else if (d == decoration::com && !is_bounded(x))
   {
     d = decoration::dac;
   }
@@ -292,7 +299,8 @@ template<class I>
 decorated<I> nums_to_interval(typename I::base_type l, typename I::base_type u)
 {
   typename I::base_type const inf = std::numeric_limits<typename I::base_type>::infinity();
-  if (!(l <= u) || l == inf || u == -inf) {
+  if (!(l <= u) || l == inf || u == -inf)
+  {
     detail::signal<typename I::traits_type>(undefined_operation);
     return detail::access::make<any_dec_t>(I::empty(), decoration::ill, undefined_operation);
   }

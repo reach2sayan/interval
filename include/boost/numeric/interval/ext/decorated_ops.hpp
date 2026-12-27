@@ -28,8 +28,8 @@ struct continuous_everywhere
 {
   using always_defined = std::true_type;
   using always_continuous = std::true_type;
-  template<class... X> static bool defined(X const&...) { return true; }
-  template<class... X> static bool continuous(X const&...) { return true; }
+  template<class... X> static constexpr bool defined(X const&...) { return true; }
+  template<class... X> static constexpr bool continuous(X const&...) { return true; }
 };
 
 struct nonnegative: continuous_everywhere
@@ -55,7 +55,7 @@ struct nonzero_divisor: continuous_everywhere
 struct no_point_function: continuous_everywhere
 {
   using always_defined = std::false_type;
-  template<class... X> static bool defined(X const&...) { return false; }
+  template<class... X> static constexpr bool defined(X const&...) { return false; }
 };
 
 /*
@@ -172,15 +172,15 @@ using layers = com_layer<dac_layer<def_layer<trv_layer<Domain, Range> > > >;
 
 namespace detail {
 
-inline decoration weaker(decoration a) { return a; }
-template<class... D> decoration weaker(decoration a, decoration b, D... c)
+constexpr decoration weaker(decoration a) { return a; }
+template<class... D> constexpr decoration weaker(decoration a, decoration b, D... c)
 {
   return weaker(b < a ? b : a, c...);
 }
 
 // Only NaI has a reason, so this is 0 for the others.
-inline unsigned reasons(unsigned a) { return a; }
-template<class... R> unsigned reasons(unsigned a, unsigned b, R... c)
+constexpr unsigned reasons(unsigned a) { return a; }
+template<class... R> constexpr unsigned reasons(unsigned a, unsigned b, R... c)
 {
   return reasons(a | b, c...);
 }

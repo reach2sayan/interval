@@ -25,7 +25,7 @@ using Dac = decorated<I, dac_dec_t>;
 using Com = decorated<I, com_dec_t>;
 using Nai = nai<I>;
 
-double const oo = std::numeric_limits<double>::infinity();
+constexpr double oo = std::numeric_limits<double>::infinity();
 decoration const trv = decoration::trv, def = decoration::def,
                  dac = decoration::dac, com = decoration::com;
 
@@ -55,9 +55,10 @@ I counted(I const& x) { ++count; return x; }
 
 template<class X> void test_std_names(X const& x)
 {
-  using std::min;
-  using std::max;
-  BOOST_TEST(is<X>(min(x, x)) && is<X>(max(x, x)));
+  BOOST_USING_STD_MIN();
+  BOOST_USING_STD_MAX();
+  BOOST_TEST(is<X>(min BOOST_PREVENT_MACRO_SUBSTITUTION (x, x)));
+  BOOST_TEST(is<X>(max BOOST_PREVENT_MACRO_SUBSTITUTION (x, x)));
 }
 
 template<class B, class X> constexpr bool has_bound(X const&)
@@ -108,7 +109,8 @@ void test_monad()
   BOOST_TEST(has_bound<ill_dec_t>(ill & same) && has_bound<any_dec_t>(com & twice));
   BOOST_TEST(has_bound<trv_dec_t>(x | seven) && has_bound<trv_dec_t>(x | none));
   BOOST_TEST(has_bound<dac_dec_t>(dac | seven) && has_bound<dac_dec_t>(dac | none));
-  BOOST_TEST(has_bound<com_dec_t>(ill | seven) && has_bound<any_dec_t>(x | [] { return make_nai<I>(); }));
+  BOOST_TEST(has_bound<com_dec_t>(ill | seven));
+  BOOST_TEST(has_bound<any_dec_t>(x | [] { return make_nai<I>(); }));
   BOOST_TEST(equal(ill | seven, constant<I, 7>()));
 
   // assignment
@@ -133,6 +135,13 @@ void test_monad()
   BOOST_TEST_EQ(test_exceptions(), unsigned(intvl_part_of_nai));
   clear_exceptions();
 }
+
+static_assert(detail::weaker(com) == com && detail::weaker(com, trv, dac) == trv, "");
+static_assert(detail::reasons(undefined_operation, 0, invalid_operand) == 5, "");
+static_assert(continuous_everywhere::defined(1) && continuous_everywhere::continuous(1), "");
+static_assert(!no_point_function::defined(1) && nonnegative::continuous(1), "");
+static_assert(detail::plus_zero(-2.0) == -2 && detail::nan<double>() != detail::nan<double>(), "");
+static_assert(detail::less_or_same_infinity(oo, oo) && !detail::less_or_same_infinity(1., 1.), "");
 
 struct jumps_at_zero: continuous_everywhere
 {
@@ -275,7 +284,8 @@ int main()
   BOOST_TEST(is<Nai>(decorate<continuous_everywhere>(sum3, a, n, c)));
   BOOST_TEST(is<Com>(decorate<continuous_everywhere, stays_bounded>(counted, c)));
   BOOST_TEST_EQ(count, 1);
-  CHECK(decorate<nonnegative>([](I const& x) { return sqrt(x) + 1.0; }, a), 2, 2.4142135623730954, com);
+  CHECK(decorate<nonnegative>([](I const& x) { return sqrt(x) + 1.0; }, a),
+        2, 2.4142135623730954, com);
 
   // each layer adds one level to the one it wraps
   using L0 = trv_layer<continuous_everywhere, stays_bounded>;
@@ -295,8 +305,10 @@ int main()
   BOOST_TEST(decoration_part(L3::apply(one, I(1, oo))) == dac);
   BOOST_TEST(decoration_part(layers<jumps_at_zero, stays_bounded>::apply(one, I(-1, 1))) == def);
   BOOST_TEST(decoration_part(layers<jumps_at_zero, stays_bounded>::apply(one, b)) == com);
-  BOOST_TEST((std::is_same<L0::bound, trv_dec_t>::value && std::is_same<L1::bound, def_dec_t>::value));
-  BOOST_TEST((std::is_same<L2::bound, dac_dec_t>::value && std::is_same<L3::bound, com_dec_t>::value));
+  BOOST_TEST((std::is_same<L0::bound, trv_dec_t>::value));
+  BOOST_TEST((std::is_same<L1::bound, def_dec_t>::value));
+  BOOST_TEST((std::is_same<L2::bound, dac_dec_t>::value));
+  BOOST_TEST((std::is_same<L3::bound, com_dec_t>::value));
   BOOST_TEST((std::is_same<layers<nonnegative, stays_bounded>::bound, trv_dec_t>::value));
 
   // opt-in: bare and decorated intervals do not mix

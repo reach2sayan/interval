@@ -28,7 +28,13 @@ double const no = std::numeric_limits<double>::quiet_NaN();
 
 // The example of 7.3: [-1, 3]_com
 unsigned char const big[17] = { 0xbf, 0xf0, 0, 0, 0, 0, 0, 0, 0x40, 0x08, 0, 0, 0, 0, 0, 0, 0x10 };
-unsigned char const little[17] = { 0, 0, 0, 0, 0, 0, 0xf0, 0xbf, 0, 0, 0, 0, 0, 0, 0x08, 0x40, 0x10 };
+unsigned char const little[17] = { 0, 0, 0, 0, 0, 0, 0xf0, 0xbf,
+                                   0, 0, 0, 0, 0, 0, 0x08, 0x40, 0x10 };
+
+static_assert(dec::detail::is_decoration(16) && !dec::detail::is_decoration(5) &&
+              !dec::detail::is_decoration(20), "");
+static_assert(dec::detail::is_interval_pair(1, 2) && !dec::detail::is_interval_pair(2, 1) &&
+              !dec::detail::is_empty_pair(1, 2), "");
 
 bool same(double x, double y)
 {
