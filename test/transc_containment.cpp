@@ -17,7 +17,8 @@
 namespace il = boost::numeric::interval_lib;
 
 enum function { f_exp, f_log, f_sin, f_cos, f_tan, f_asin, f_acos,
-                f_atan, f_sinh, f_cosh, f_tanh, f_asinh, f_acosh, f_atanh };
+                f_atan, f_sinh, f_cosh, f_tanh, f_asinh, f_acosh, f_atanh,
+                f_exp2, f_exp10, f_log2, f_log10 };
 
 // f(x) = y + rest, computed with 240 bits. Each number is m * 2^e with an integer m:
 // some compilers get tables of inexact constants wrong with -frounding-math.
@@ -106,7 +107,31 @@ row const table[] = {
   { f_atanh, -1820245.0, -29, -7817922702229801.0, -61, 6282709927172853.0, -116 },
   { f_atanh, -16443033.0, -25, -4828883164685183.0, -53, -5893203348661657.0, -107 },
   { f_atanh, 7408441.0, -25, 8087928983564313.0, -55, 2976583257519131.0, -108 },
-  { f_atanh, 15726103.0, -24, 7727034407322929.0, -52, 1364164552756831.0, -106 }
+  { f_atanh, 15726103.0, -24, 7727034407322929.0, -52, 1364164552756831.0, -106 },
+  { f_exp2, 11292155.0, -28, 4636850241772851.0, -52, 6119831062051353.0, -107 },
+  { f_exp2, -5166659.0, -31, 1124023862488137.0, -50, 5486620855725013.0, -108 },
+  { f_exp2, 11811609.0, -19, 406107859696243.0, -26, 3710996881394821.0, -83 },
+  { f_exp2, -4429789.0, -16, 46644882990705.0, -113, 6636026666811397.0, -174 },
+  { f_exp2, 9475655.0, -20, 2309799109416647.0, -42, 7917450001864665.0, -97 },
+  { f_exp2, -2525559.0, -18, 5803147365368139.0, -62, -3225468036618297.0, -115 },
+  { f_exp10, 4356225.0, -29, 2294266586973805.0, -51, 5437483258295577.0, -107 },
+  { f_exp10, -2884755.0, -26, 1019796656925339.0, -50, -8108121185326893.0, -107 },
+  { f_exp10, 780509.0, -15, 2456996320928451.0, 28, 6312015962074601.0, -28 },
+  { f_exp10, -13813345.0, -21, 2446096061638253.0, -73, 6262602020680767.0, -133 },
+  { f_exp10, 6538947.0, -22, 2549096361668327.0, -46, -7177031842927307.0, -101 },
+  { f_exp10, -8991737.0, -19, 2295420511732899.0, -108, 2633851929842973.0, -162 },
+  { f_log2, 8273103.0, -23, -1441359902488197.0, -56, -6660425478799377.0, -113 },
+  { f_log2, 8611177.0, -23, 5444529428038077.0, -57, -2838528429178765.0, -110 },
+  { f_log2, 5452693.0, -31, -4853451912913485.0, -49, -2824012400984973.0, -103 },
+  { f_log2, 6052113.0, -37, -8146444557253753.0, -49, 8945791319601817.0, -107 },
+  { f_log2, 15113.0, 5, 2657616706175957.0, -47, 5402050386931699.0, -102 },
+  { f_log2, 3747793.0, -25, -7121069571153747.0, -51, 6594954860310847.0, -106 },
+  { f_log10, 8171613.0, -23, -6561339467039935.0, -59, 8897115434427301.0, -113 },
+  { f_log10, 8389821.0, -23, 2316719916594413.0, -65, 8269784135640525.0, -120 },
+  { f_log10, 7268255.0, -32, -1560232518630601.0, -49, 5398016573078177.0, -106 },
+  { f_log10, 3124989.0, -33, -7744257882581083.0, -51, -4919112674432113.0, -105 },
+  { f_log10, 55317.0, -34, -6183623821205339.0, -50, 4720419321251797.0, -104 },
+  { f_log10, 4535087.0, -8, 2391605990042903.0, -49, -8584660985508869.0, -106 }
 };
 
 template<class I> I call(function f, I const& x)
@@ -126,6 +151,10 @@ template<class I> I call(function f, I const& x)
   case f_asinh: return asinh(x);
   case f_acosh: return acosh(x);
   case f_atanh: return atanh(x);
+  case f_exp2: return exp2(x);
+  case f_exp10: return exp10(x);
+  case f_log2: return log2(x);
+  case f_log10: return log10(x);
   }
   return I::empty();
 }
@@ -156,6 +185,9 @@ template<class I> void test()
   BOOST_TEST(equal(atan(zero), zero) && equal(sinh(zero), zero) && equal(tanh(zero), zero));
   BOOST_TEST(equal(asin(zero), zero) && equal(asinh(zero), zero) && equal(atanh(zero), zero));
 
+  BOOST_TEST(equal(exp2(zero), one) && equal(exp10(zero), one));
+  BOOST_TEST(equal(log2(one), zero) && equal(log10(one), zero));
+
   // overflow, underflow and infinite bounds
   T const large = 20000;
   I const o = exp(I(large)), v = exp(I(-large)), s = sinh(I(-large));
@@ -164,6 +196,10 @@ template<class I> void test()
   BOOST_TEST(s.lower() == -inf && s.upper() >= -max_ && s.upper() < 0);
   I const whole = I::whole();
   BOOST_TEST(exp(whole).lower() == 0 && exp(whole).upper() == inf);
+  BOOST_TEST(exp2(whole).lower() == 0 && exp10(whole).lower() == 0);
+  BOOST_TEST(exp2(I(large)).upper() == inf && exp10(I(-large)).lower() == 0);
+  BOOST_TEST(log2(I(0, 1)).lower() == -inf && log10(I(-1, 1)).lower() == -inf);
+  BOOST_TEST(empty(log2(I(-1, 0))) && empty(log10(I(-2, -1))));
   BOOST_TEST(equal(sinh(whole), whole) && equal(asinh(whole), whole));
   BOOST_TEST(equal(tanh(whole), I(-1, 1)) && equal(cosh(whole), I(1, inf)));
 

@@ -265,7 +265,11 @@ BOOST_NUMERIC_INTERVAL_new_func(round_ties_to_even, numeric::round_ties_to_even,
 BOOST_NUMERIC_INTERVAL_new_func(round_ties_to_away, numeric::round_ties_to_away,
                                 steps_at_half_integers, stays_bounded)
 BOOST_NUMERIC_INTERVAL_new_func(exp, numeric::exp, continuous_everywhere, may_overflow)
+BOOST_NUMERIC_INTERVAL_new_func(exp2, numeric::exp2, continuous_everywhere, may_overflow)
+BOOST_NUMERIC_INTERVAL_new_func(exp10, numeric::exp10, continuous_everywhere, may_overflow)
 BOOST_NUMERIC_INTERVAL_new_func(log, numeric::log, positive, may_overflow)
+BOOST_NUMERIC_INTERVAL_new_func(log2, numeric::log2, positive, may_overflow)
+BOOST_NUMERIC_INTERVAL_new_func(log10, numeric::log10, positive, may_overflow)
 BOOST_NUMERIC_INTERVAL_new_func(sin, numeric::sin, continuous_everywhere, stays_bounded)
 BOOST_NUMERIC_INTERVAL_new_func(cos, numeric::cos, continuous_everywhere, stays_bounded)
 BOOST_NUMERIC_INTERVAL_new_func(tan, numeric::tan, no_poles, may_overflow)

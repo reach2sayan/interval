@@ -243,7 +243,9 @@
   <code>/</code>), algebraic and piecewise-algebraic functions
   (<code>abs</code>, <code>square</code>, <code>sqrt</code>,
   <code>pow</code>), transcendental and trigonometric functions
-  (<code>exp</code>, <code>log</code>, <code>sin</code>, <code>cos</code>,
+  (<code>exp</code>, <code>exp2</code>, <code>exp10</code>,
+  <code>log</code>, <code>log2</code>, <code>log10</code>,
+  <code>sin</code>, <code>cos</code>,
   <code>tan</code>, <code>asin</code>, <code>acos</code>, <code>atan</code>,
   <code>sinh</code>, <code>cosh</code>, <code>tanh</code>,
   <code>asinh</code>, <code>acosh</code>, <code>atanh</code>), and the
@@ -331,7 +333,11 @@ template &lt;class T, class Policies&gt;  interval&lt;T, Policies&gt; nth_root(c
 
 /* transcendental functions: exp, log */
 template &lt;class T, class Policies&gt;  interval&lt;T, Policies&gt; exp(const interval&lt;T, Policies&gt;&amp; x);
+template &lt;class T, class Policies&gt;  interval&lt;T, Policies&gt; exp2(const interval&lt;T, Policies&gt;&amp; x);
+template &lt;class T, class Policies&gt;  interval&lt;T, Policies&gt; exp10(const interval&lt;T, Policies&gt;&amp; x);
 template &lt;class T, class Policies&gt;  interval&lt;T, Policies&gt; log(const interval&lt;T, Policies&gt;&amp; x);
+template &lt;class T, class Policies&gt;  interval&lt;T, Policies&gt; log2(const interval&lt;T, Policies&gt;&amp; x);
+template &lt;class T, class Policies&gt;  interval&lt;T, Policies&gt; log10(const interval&lt;T, Policies&gt;&amp; x);
 
 /* fmod, for trigonometric function argument reduction (see below) */
 template &lt;class T, class Policies&gt;  interval&lt;T, Policies&gt; fmod(const interval&lt;T, Policies&gt;&amp; x, const interval&lt;T, Policies&gt;&amp; y);
@@ -634,13 +640,15 @@ class interval
   or is a singleton. Finally, <code>equal</code> tests if two intervals are
   equal.</p>
 
-  <h4><code>sqrt</code> <code>log</code> <code>exp</code> <code>sin</code>
+  <h4><code>sqrt</code> <code>log</code> <code>log2</code> <code>log10</code>
+  <code>exp</code> <code>exp2</code> <code>exp10</code> <code>sin</code>
   <code>cos</code> <code>tan</code> <code>asin</code> <code>acos</code>
   <code>atan</code> <code>sinh</code> <code>cosh</code> <code>tanh</code>
   <code>asinh</code> <code>acosh</code> <code>atanh</code>
   <code>fmod</code></h4>
 
-  <p>The functions <code>sqrt</code>, <code>log</code>, <code>exp</code>,
+  <p>The functions <code>sqrt</code>, <code>log</code>, <code>log2</code>,
+  <code>log10</code>, <code>exp</code>, <code>exp2</code>, <code>exp10</code>,
   <code>sin</code>, <code>cos</code>, <code>tan</code>, <code>asin</code>,
   <code>acos</code>, <code>atan</code>, <code>sinh</code>, <code>cosh</code>,
   <code>tanh</code>, <code>asinh</code>, <code>acosh</code>,

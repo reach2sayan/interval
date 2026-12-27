@@ -164,6 +164,10 @@ UNARY(op_tanh, everywhere, tanh(x))
 UNARY(op_asinh, everywhere, asinh(x))
 UNARY(op_acosh, area_cosine, acosh(x))
 UNARY(op_atanh, area_tangent, atanh(x))
+UNARY(op_exp2, everywhere, exp2(x))
+UNARY(op_exp10, everywhere, exp10(x))
+UNARY(op_log2, logarithm, log2(x))
+UNARY(op_log10, logarithm, log10(x))
 BINARY(op_add, everywhere, x + y)
 BINARY(op_sub, everywhere, x - y)
 BINARY(op_mul, everywhere, x * y)
@@ -381,6 +385,10 @@ int main()
   run_unary<op_asinh>(all);
   run_unary<op_acosh>(all);
   run_unary<op_atanh>(all);
+  run_unary<op_exp2>(all);
+  run_unary<op_exp10>(all);
+  run_unary<op_log2>(all);
+  run_unary<op_log10>(all);
   run_binary<op_add>(all);
   run_binary<op_sub>(all);
   run_binary<op_mul>(all);

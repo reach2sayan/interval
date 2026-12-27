@@ -21,6 +21,30 @@
 namespace boost {
 namespace numeric {
 namespace interval_lib {
+namespace detail {
+
+// std has no exp10, and no exp2 in C++03.
+template<class T> inline T exp2(const T& x)
+{ BOOST_NUMERIC_INTERVAL_using_math(pow); return pow(static_cast<T>(2), x); }
+template<class T> inline T exp10(const T& x)
+{ BOOST_NUMERIC_INTERVAL_using_math(pow); return pow(static_cast<T>(10), x); }
+
+#ifdef __MINGW32__
+// Its powl(10, x) is wrong by up to 9000 ulp, so 10^x = 2^n * 10^r with a small r.
+inline long double exp10(const long double& x)
+{
+  if (!(x > -5000 && x < 5000)) return std::pow(10.L, x);
+  const long double n = std::floor(x * 3.32192809488736234787L + 0.5L);
+  // log10(2) in two parts; n times the first is exact
+  const long double r = (x - n * (2647887844335.L / 8796093022208.L))
+    - n * 2.836339455104496443748478e-14L;
+  return std::ldexp(std::exp(r * 2.30258509299404568402L), static_cast<int>(n));
+}
+#endif
+
+} // namespace detail
+
+# define BOOST_NUMERIC_INTERVAL_using_pow(f) using detail::f
 
 template<class T, class Rounding>
 struct rounded_transc_exact: Rounding
@@ -39,10 +63,18 @@ struct rounded_transc_exact: Rounding
   BOOST_NUMERIC_INTERVAL_new_func(sinh)
   BOOST_NUMERIC_INTERVAL_new_func(cosh)
   BOOST_NUMERIC_INTERVAL_new_func(tanh)
+  BOOST_NUMERIC_INTERVAL_new_func(log10)
+# undef BOOST_NUMERIC_INTERVAL_new_func
+# define BOOST_NUMERIC_INTERVAL_new_func(f) \
+    T f##_down(const T& x) { BOOST_NUMERIC_INTERVAL_using_pow(f); return f(x); } \
+    T f##_up  (const T& x) { BOOST_NUMERIC_INTERVAL_using_pow(f); return f(x); }
+  BOOST_NUMERIC_INTERVAL_new_func(exp2)
+  BOOST_NUMERIC_INTERVAL_new_func(exp10)
 # undef BOOST_NUMERIC_INTERVAL_new_func
 # define BOOST_NUMERIC_INTERVAL_new_func(f) \
     T f##_down(const T& x) { BOOST_NUMERIC_INTERVAL_using_ahyp(f); return f(x); } \
     T f##_up  (const T& x) { BOOST_NUMERIC_INTERVAL_using_ahyp(f); return f(x); }
+  BOOST_NUMERIC_INTERVAL_new_func(log2)
   BOOST_NUMERIC_INTERVAL_new_func(asinh)
   BOOST_NUMERIC_INTERVAL_new_func(acosh)
   BOOST_NUMERIC_INTERVAL_new_func(atanh)
@@ -110,6 +142,10 @@ struct rounded_transc_std: Rounding
       return this->force_rounding(detail::libm_up(x, y, exact, hi, uses_libm())); }
   BOOST_NUMERIC_INTERVAL_new_func(exp, BOOST_NUMERIC_INTERVAL_using_math, 0, 0, HUGE_VAL)
   BOOST_NUMERIC_INTERVAL_new_func(log, BOOST_NUMERIC_INTERVAL_using_math, 1, -HUGE_VAL, HUGE_VAL)
+  BOOST_NUMERIC_INTERVAL_new_func(exp2, BOOST_NUMERIC_INTERVAL_using_pow, 0, 0, HUGE_VAL)
+  BOOST_NUMERIC_INTERVAL_new_func(exp10, BOOST_NUMERIC_INTERVAL_using_pow, 0, 0, HUGE_VAL)
+  BOOST_NUMERIC_INTERVAL_new_func(log2, BOOST_NUMERIC_INTERVAL_using_ahyp, 1, -HUGE_VAL, HUGE_VAL)
+  BOOST_NUMERIC_INTERVAL_new_func(log10, BOOST_NUMERIC_INTERVAL_using_math, 1, -HUGE_VAL, HUGE_VAL)
   BOOST_NUMERIC_INTERVAL_new_func(sin, BOOST_NUMERIC_INTERVAL_using_math, 0, -1, 1)
   BOOST_NUMERIC_INTERVAL_new_func(cos, BOOST_NUMERIC_INTERVAL_using_math, 0, -1, 1)
   BOOST_NUMERIC_INTERVAL_new_func(tan, BOOST_NUMERIC_INTERVAL_using_math, 0, -HUGE_VAL, HUGE_VAL)
@@ -135,7 +171,11 @@ struct rounded_transc_opp: rounded_transc_std<T, Rounding>
     T f##_down(const T& x) { T y = base::f##_down(x); this->upward(); return y; } \
     T f##_up  (const T& x) { T y = base::f##_up(x); this->upward(); return y; }
   BOOST_NUMERIC_INTERVAL_new_func(exp)
+  BOOST_NUMERIC_INTERVAL_new_func(exp2)
+  BOOST_NUMERIC_INTERVAL_new_func(exp10)
   BOOST_NUMERIC_INTERVAL_new_func(log)
+  BOOST_NUMERIC_INTERVAL_new_func(log2)
+  BOOST_NUMERIC_INTERVAL_new_func(log10)
   BOOST_NUMERIC_INTERVAL_new_func(sin)
   BOOST_NUMERIC_INTERVAL_new_func(cos)
   BOOST_NUMERIC_INTERVAL_new_func(tan)
@@ -150,6 +190,8 @@ struct rounded_transc_opp: rounded_transc_std<T, Rounding>
   BOOST_NUMERIC_INTERVAL_new_func(atanh)
 # undef BOOST_NUMERIC_INTERVAL_new_func
 };
+
+# undef BOOST_NUMERIC_INTERVAL_using_pow
 
 } // namespace interval_lib
 } // namespace numeric

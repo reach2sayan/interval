@@ -261,6 +261,7 @@ int main()
   BOOST_TEST(decoration_of(exp(dec(0, 1000))) == dac && decoration_of(sin(dec(0, oo))) == dac);
   BOOST_TEST(is<Com>(sin(c)) && is<Com>(cos(c)) && is<Com>(atan(c)) && is<Com>(tanh(c)));
   BOOST_TEST(is<Com>(asinh(c)) && is<Dac>(exp(c)) && is<Dac>(sinh(c)) && is<Dac>(cosh(c)));
+  BOOST_TEST(is<Dac>(exp2(c)) && is<Dac>(exp10(c)) && is<Trv>(log2(c)) && is<Trv>(log10(c)));
   BOOST_TEST(is<Trv>(log(c)) && is<Trv>(tan(c)) && is<Trv>(asin(c)) && is<Trv>(atanh(c)));
 
   // next to a jump, but not on it

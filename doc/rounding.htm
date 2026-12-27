@@ -59,6 +59,14 @@ struct rounding {
   T exp_up  (T);    // [-&infin;;+&infin;]
   T log_down(T);    // ]0;+&infin;]
   T log_up  (T);    // ]0;+&infin;]
+  T exp2_down(T);   // [-&infin;;+&infin;]
+  T exp2_up  (T);   // [-&infin;;+&infin;]
+  T exp10_down(T);  // [-&infin;;+&infin;]
+  T exp10_up  (T);  // [-&infin;;+&infin;]
+  T log2_down(T);   // ]0;+&infin;]
+  T log2_up  (T);   // ]0;+&infin;]
+  T log10_down(T);  // ]0;+&infin;]
+  T log10_up  (T);  // ]0;+&infin;]
   T cos_down(T);    // [0;2&pi;]
   T cos_up  (T);    // [0;2&pi;]
   T tan_down(T);    // ]-&pi;/2;&pi;/2[
@@ -202,6 +210,14 @@ struct rounded_transc_... : Rounding
   T exp_up  (T);
   T log_down(T);
   T log_up  (T);
+  T exp2_down(T);
+  T exp2_up  (T);
+  T exp10_down(T);
+  T exp10_up  (T);
+  T log2_down(T);
+  T log2_up  (T);
+  T log10_down(T);
+  T log10_up  (T);
   T cos_down(T);
   T cos_up  (T);
   T tan_down(T);
@@ -333,8 +349,9 @@ T d; { rounding::unprotected_rounding rnd; d = rnd.add_down(a, b); }
 
   <p>The classes <code>rounded_transc_exact</code>,
   <code>rounded_transc_std</code> and <code>rounded_transc_opp</code> expect
-  the std namespace to provide the functions exp log cos tan acos asin atan
-  cosh sinh tanh acosh asinh atanh.</p>
+  the std namespace to provide the functions exp pow log log2 log10 cos tan
+  acos asin atan cosh sinh tanh acosh asinh atanh. The functions
+  <code>exp2</code> and <code>exp10</code> call <code>pow</code>.</p>
 
   <p>For <code>float</code>, <code>double</code> and <code>long double</code>,
   the <code>_std</code> and <code>_opp</code> versions call these functions in
