@@ -334,12 +334,17 @@ T d; { rounding::unprotected_rounding rnd; d = rnd.add_down(a, b); }
   <p>The classes <code>rounded_transc_exact</code>,
   <code>rounded_transc_std</code> and <code>rounded_transc_opp</code> expect
   the std namespace to provide the functions exp log cos tan acos asin atan
-  cosh sinh tanh acosh asinh atanh. For the <code>_std</code> and
-  <code>_opp</code> versions, all these functions should respect the current
-  rounding mode fixed by a call to downward or upward.</p>
+  cosh sinh tanh acosh asinh atanh.</p>
 
-  <p><strong>Please note:</strong> Unfortunately, the latter is rarely the
-  case. It is the reason why a class <code>rounded_transc_dummy</code> is
+  <p>For <code>float</code>, <code>double</code> and <code>long double</code>,
+  the <code>_std</code> and <code>_opp</code> versions call these functions in
+  round-to-nearest mode and widen the result. The inclusion property holds if
+  the functions are accurate to 4 ulp (units in the last place) in that mode.
+  For any other type, the functions should respect the current rounding mode
+  fixed by a call to downward or upward.</p>
+
+  <p><strong>Please note:</strong> Neither condition is guaranteed by the C++
+  standard. It is the reason why a class <code>rounded_transc_dummy</code> is
   provided which does not depend on the functions from the std namespace.
   There is no magic, however. The functions of
   <code>rounded_transc_dummy</code> do not compute anything. They only return

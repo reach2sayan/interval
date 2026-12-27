@@ -1,8 +1,8 @@
 /* Boost interval/arith2.hpp template implementation file
  *
  * This header provides some auxiliary arithmetic
- * functions: fmod, sqrt, square, pov, inverse and
- * a multi-interval division.
+ * functions: fmod, sqrt, square, pov, inverse, sign,
+ * rounding to an integer and a multi-interval division.
  *
  * Copyright 2002-2003 Hervé Brönnimann, Guillaume Melquiond, Sylvain Pion
  *
@@ -65,6 +65,54 @@ interval<T, Policies> fmod(const T& x, const interval<T, Policies>& y)
 }
 
 namespace interval_lib {
+namespace detail {
+
+// On one bound. Every step is exact, whatever the rounding mode.
+template<class Rounding, class T> inline T sign(Rounding&, const T& x)
+{ return static_cast<T>(user::is_pos(x) - user::is_neg(x)); }
+template<class Rounding, class T> inline T floor(Rounding& rnd, const T& x)
+{ return rnd.int_down(x); }
+template<class Rounding, class T> inline T ceil(Rounding& rnd, const T& x)
+{ return rnd.int_up(x); }
+template<class Rounding, class T> inline T trunc(Rounding& rnd, const T& x)
+{ return user::is_neg(x) ? rnd.int_up(x) : rnd.int_down(x); }
+
+template<class Rounding, class T> inline
+T round_to_nearest(Rounding& rnd, const T& x, bool ties_to_even)
+{
+  const T one = static_cast<T>(1), two = static_cast<T>(2);
+  const T a = user::is_neg(x) ? -x : x;
+  const T n = rnd.int_down(a);
+  if (a == n) return x;
+  const T d = two * (a - n);
+  const bool down = d < one || (d == one && ties_to_even && rnd.int_down(n / two) == n / two);
+  return sign(rnd, x) * (down ? n : n + one);
+}
+template<class Rounding, class T> inline T round_ties_to_even(Rounding& rnd, const T& x)
+{ return round_to_nearest(rnd, x, true); }
+template<class Rounding, class T> inline T round_ties_to_away(Rounding& rnd, const T& x)
+{ return round_to_nearest(rnd, x, false); }
+
+} // namespace detail
+} // namespace interval_lib
+
+# define BOOST_NUMERIC_INTERVAL_new_func(f) \
+    template<class T, class Policies> inline \
+    interval<T, Policies> f(const interval<T, Policies>& x) \
+    { \
+      BOOST_NUMERIC_INTERVAL_begin(interval_lib::detail::test_input(x)) \
+      return I(interval_lib::detail::f(rnd, x.lower()), \
+               interval_lib::detail::f(rnd, x.upper()), true); \
+    }
+  BOOST_NUMERIC_INTERVAL_new_func(sign)
+  BOOST_NUMERIC_INTERVAL_new_func(floor)
+  BOOST_NUMERIC_INTERVAL_new_func(ceil)
+  BOOST_NUMERIC_INTERVAL_new_func(trunc)
+  BOOST_NUMERIC_INTERVAL_new_func(round_ties_to_even)
+  BOOST_NUMERIC_INTERVAL_new_func(round_ties_to_away)
+# undef BOOST_NUMERIC_INTERVAL_new_func
+
+namespace interval_lib {
 
 template<class T, class Policies> inline
 interval<T, Policies> division_part1(const interval<T, Policies>& x,
@@ -100,11 +148,8 @@ interval<T, Policies> division_part2(const interval<T, Policies>& x,
 template<class T, class Policies> inline
 interval<T, Policies> multiplicative_inverse(const interval<T, Policies>& x)
 {
-  typedef interval<T, Policies> I;
-  if (detail::test_input(x))
-    return I::empty();
+  BOOST_NUMERIC_INTERVAL_begin(detail::test_input(x))
   T one = static_cast<T>(1);
-  typename Policies::rounding rnd;
   if (zero_in(x)) {
     typedef typename Policies::checking checking;
     if (!user::is_zero(x.lower()))
@@ -197,10 +242,8 @@ interval<T, Policies> pow(const interval<T, Policies>& x, int pwr)
 template<class T, class Policies> inline
 interval<T, Policies> sqrt(const interval<T, Policies>& x)
 {
-  typedef interval<T, Policies> I;
-  if (interval_lib::detail::test_input(x) || interval_lib::user::is_neg(x.upper()))
-    return I::empty();
-  typename Policies::rounding rnd;
+  BOOST_NUMERIC_INTERVAL_begin(interval_lib::detail::test_input(x)
+    || interval_lib::user::is_neg(x.upper()))
   T l = !interval_lib::user::is_pos(x.lower()) ? static_cast<T>(0) : rnd.sqrt_down(x.lower());
   return I(l, rnd.sqrt_up(x.upper()), true);
 }
@@ -208,10 +251,7 @@ interval<T, Policies> sqrt(const interval<T, Policies>& x)
 template<class T, class Policies> inline
 interval<T, Policies> square(const interval<T, Policies>& x)
 {
-  typedef interval<T, Policies> I;
-  if (interval_lib::detail::test_input(x))
-    return I::empty();
-  typename Policies::rounding rnd;
+  BOOST_NUMERIC_INTERVAL_begin(interval_lib::detail::test_input(x))
   const T& xl = x.lower();
   const T& xu = x.upper();
   if (interval_lib::user::is_neg(xu))

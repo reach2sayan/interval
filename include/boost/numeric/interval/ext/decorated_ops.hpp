@@ -29,7 +29,12 @@ struct continuous_everywhere
   using always_defined = std::true_type;
   using always_continuous = std::true_type;
   template<class... X> static constexpr bool defined(X const&...) { return true; }
-  template<class... X> static constexpr bool continuous(X const&...) { return true; }
+  // of f restricted to x, given the result y
+  template<class Y, class... X>
+  static constexpr bool continuous(Y const&, X const&...) { return true; }
+  // whether f, continuous on x alone, has a jump at a point of x
+  template<class Y, class... X>
+  static constexpr bool jumps(Y const&, X const&...) { return false; }
 };
 
 struct nonnegative: continuous_everywhere
@@ -56,6 +61,31 @@ struct no_point_function: continuous_everywhere
 {
   using always_defined = std::false_type;
   template<class... X> static constexpr bool defined(X const&...) { return false; }
+};
+
+// Step functions. y is the result for x: f is continuous on x alone if y is one number.
+struct steps_at_zero: continuous_everywhere
+{
+  using always_continuous = std::false_type;
+  template<class I> static bool continuous(I const& y, I const&) { return singleton(y); }
+  template<class I> static bool jumps(I const& y, I const&) { return y.lower() == 0; }
+};
+
+struct steps_at_integers: steps_at_zero
+{
+  template<class I> static bool jumps(I const& y, I const& x) { return in(y.lower(), x); }
+};
+
+struct steps_at_nonzero_integers: steps_at_integers
+{
+  template<class I> static bool jumps(I const& y, I const& x)
+  { return y.lower() != 0 && steps_at_integers::jumps(y, x); }
+};
+
+struct steps_at_half_integers: steps_at_zero
+{
+  template<class I> static bool jumps(I const& y, I const& x)
+  { return y.lower() - x.lower() == 0.5 || x.upper() - y.lower() == 0.5; }
 };
 
 /*
@@ -99,15 +129,15 @@ template<class Domain, class Range> struct condition<def_dec_t, Domain, Range>
 template<class Domain, class Range> struct condition<dac_dec_t, Domain, Range>
 {
   using always = typename Domain::always_continuous;
-  template<class Y, class... X> static bool holds(Y const&, X const&... x)
-  { return Domain::continuous(x...); }
+  template<class Y, class... X> static bool holds(Y const& y, X const&... x)
+  { return Domain::continuous(y, x...); }
 };
 
 template<class Domain, class Range> struct condition<com_dec_t, Domain, Range>
 {
   using always = typename Range::always_bounded;
   template<class Y, class... X> static bool holds(Y const& y, X const&... x)
-  { return all_bounded(y, x...); }
+  { return all_bounded(y, x...) && !Domain::jumps(y, x...); }
 };
 
 } // namespace detail
@@ -194,104 +224,46 @@ decorate(detail::bare_function<interval<T, Policies>, B...> f,
  * The existing operations, decorated
  */
 
-template<class T, class Policies, class B>
-result<T, Policies, continuous_everywhere, stays_bounded, B>
-operator-(dec_interval<T, Policies, B> const& x)
-{
-  return decorate<continuous_everywhere, stays_bounded>(numeric::operator-, x);
-}
+// name(x) calls the existing function f on the bare interval.
+#define BOOST_NUMERIC_INTERVAL_new_func(name, f, Domain, Range) \
+  template<class T, class Policies, class B> \
+  result<T, Policies, Domain, Range, B> \
+  name(dec_interval<T, Policies, B> const& x) \
+  { \
+    return decorate<Domain, Range>(f, x); \
+  }
+BOOST_NUMERIC_INTERVAL_new_func(operator-, numeric::operator-, continuous_everywhere, stays_bounded)
+BOOST_NUMERIC_INTERVAL_new_func(abs, numeric::abs, continuous_everywhere, stays_bounded)
+BOOST_NUMERIC_INTERVAL_new_func(square, numeric::square, continuous_everywhere, may_overflow)
+BOOST_NUMERIC_INTERVAL_new_func(sqrt, numeric::sqrt, nonnegative, may_overflow)
+BOOST_NUMERIC_INTERVAL_new_func(multiplicative_inverse, interval_lib::multiplicative_inverse,
+                                nonzero_divisor, may_overflow)
+BOOST_NUMERIC_INTERVAL_new_func(sign, numeric::sign, steps_at_zero, stays_bounded)
+BOOST_NUMERIC_INTERVAL_new_func(floor, numeric::floor, steps_at_integers, stays_bounded)
+BOOST_NUMERIC_INTERVAL_new_func(ceil, numeric::ceil, steps_at_integers, stays_bounded)
+BOOST_NUMERIC_INTERVAL_new_func(trunc, numeric::trunc, steps_at_nonzero_integers, stays_bounded)
+BOOST_NUMERIC_INTERVAL_new_func(round_ties_to_even, numeric::round_ties_to_even,
+                                steps_at_half_integers, stays_bounded)
+BOOST_NUMERIC_INTERVAL_new_func(round_ties_to_away, numeric::round_ties_to_away,
+                                steps_at_half_integers, stays_bounded)
+#undef BOOST_NUMERIC_INTERVAL_new_func
 
-template<class T, class Policies, class B>
-result<T, Policies, continuous_everywhere, stays_bounded, B>
-abs(dec_interval<T, Policies, B> const& x)
-{
-  return decorate<continuous_everywhere, stays_bounded>(numeric::abs, x);
-}
-
-template<class T, class Policies, class B>
-result<T, Policies, continuous_everywhere, may_overflow, B>
-square(dec_interval<T, Policies, B> const& x)
-{
-  return decorate<continuous_everywhere>(numeric::square, x);
-}
-
-template<class T, class Policies, class B>
-result<T, Policies, nonnegative, may_overflow, B>
-sqrt(dec_interval<T, Policies, B> const& x)
-{
-  return decorate<nonnegative>(numeric::sqrt, x);
-}
-
-template<class T, class Policies, class B>
-result<T, Policies, nonzero_divisor, may_overflow, B>
-multiplicative_inverse(dec_interval<T, Policies, B> const& x)
-{
-  return decorate<nonzero_divisor>(interval_lib::multiplicative_inverse, x);
-}
-
-template<class T, class Policies, class B, class C>
-result<T, Policies, continuous_everywhere, may_overflow, B, C>
-operator+(dec_interval<T, Policies, B> const& x,
-          dec_interval<T, Policies, C> const& y)
-{
-  return decorate<continuous_everywhere>(numeric::operator+, x, y);
-}
-
-template<class T, class Policies, class B, class C>
-result<T, Policies, continuous_everywhere, may_overflow, B, C>
-operator-(dec_interval<T, Policies, B> const& x,
-          dec_interval<T, Policies, C> const& y)
-{
-  return decorate<continuous_everywhere>(numeric::operator-, x, y);
-}
-
-template<class T, class Policies, class B, class C>
-result<T, Policies, continuous_everywhere, may_overflow, B, C>
-operator*(dec_interval<T, Policies, B> const& x,
-          dec_interval<T, Policies, C> const& y)
-{
-  return decorate<continuous_everywhere>(numeric::operator*, x, y);
-}
-
-template<class T, class Policies, class B, class C>
-result<T, Policies, nonzero_divisor, may_overflow, B, C>
-operator/(dec_interval<T, Policies, B> const& x,
-          dec_interval<T, Policies, C> const& y)
-{
-  return decorate<nonzero_divisor>(numeric::operator/, x, y);
-}
-
-template<class T, class Policies, class B, class C>
-result<T, Policies, no_point_function, may_overflow, B, C>
-intersect(dec_interval<T, Policies, B> const& x,
-          dec_interval<T, Policies, C> const& y)
-{
-  return decorate<no_point_function>(numeric::intersect, x, y);
-}
-
-template<class T, class Policies, class B, class C>
-result<T, Policies, no_point_function, may_overflow, B, C>
-hull(dec_interval<T, Policies, B> const& x,
-     dec_interval<T, Policies, C> const& y)
-{
-  return decorate<no_point_function>(numeric::hull, x, y);
-}
-
-template<class T, class Policies, class B, class C>
-result<T, Policies, continuous_everywhere, stays_bounded, B, C>
-(min)(dec_interval<T, Policies, B> const& x,
-      dec_interval<T, Policies, C> const& y)
-{
-  return decorate<continuous_everywhere, stays_bounded>(numeric::min, x, y);
-}
-
-template<class T, class Policies, class B, class C>
-result<T, Policies, continuous_everywhere, stays_bounded, B, C>
-(max)(dec_interval<T, Policies, B> const& x,
-      dec_interval<T, Policies, C> const& y)
-{
-  return decorate<continuous_everywhere, stays_bounded>(numeric::max, x, y);
-}
+#define BOOST_NUMERIC_INTERVAL_new_func(name, f, Domain, Range) \
+  template<class T, class Policies, class B, class C> \
+  result<T, Policies, Domain, Range, B, C> \
+  name(dec_interval<T, Policies, B> const& x, dec_interval<T, Policies, C> const& y) \
+  { \
+    return decorate<Domain, Range>(f, x, y); \
+  }
+BOOST_NUMERIC_INTERVAL_new_func(operator+, numeric::operator+, continuous_everywhere, may_overflow)
+BOOST_NUMERIC_INTERVAL_new_func(operator-, numeric::operator-, continuous_everywhere, may_overflow)
+BOOST_NUMERIC_INTERVAL_new_func(operator*, numeric::operator*, continuous_everywhere, may_overflow)
+BOOST_NUMERIC_INTERVAL_new_func(operator/, numeric::operator/, nonzero_divisor, may_overflow)
+BOOST_NUMERIC_INTERVAL_new_func(intersect, numeric::intersect, no_point_function, may_overflow)
+BOOST_NUMERIC_INTERVAL_new_func(hull, numeric::hull, no_point_function, may_overflow)
+BOOST_NUMERIC_INTERVAL_new_func((min), numeric::min, continuous_everywhere, stays_bounded)
+BOOST_NUMERIC_INTERVAL_new_func((max), numeric::max, continuous_everywhere, stays_bounded)
+#undef BOOST_NUMERIC_INTERVAL_new_func
 
 // numeric::hull(T, T), std::min and std::max take any type; these overloads outrank them.
 template<class T, class Policies, class B>

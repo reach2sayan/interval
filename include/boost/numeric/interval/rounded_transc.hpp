@@ -12,6 +12,10 @@
 
 #include <boost/numeric/interval/rounding.hpp>
 #include <boost/numeric/interval/detail/bugs.hpp>
+#include <boost/numeric/interval/rounded_arith.hpp>
+#include <boost/type_traits/integral_constant.hpp>
+#include <boost/type_traits/is_floating_point.hpp>
+#include <limits>
 #include <boost/config/no_tr1/cmath.hpp>
 
 namespace boost {
@@ -45,16 +49,91 @@ struct rounded_transc_exact: Rounding
 # undef BOOST_NUMERIC_INTERVAL_new_func
 };
   
+namespace detail {
+
+// The error allowed to libm in round-to-nearest: 4 ulp. No libm promises to follow
+// the rounding mode, so for the built-in types the result is widened instead.
+template<class T> inline T libm_margin(const T& y)
+{
+  typedef std::numeric_limits<T> limits;
+  // double-double has 106 digits, but its epsilon() is the smallest number
+  const T eps = limits::digits == 106 ?
+    static_cast<T>(std::numeric_limits<double>::epsilon()) *
+    static_cast<T>(std::numeric_limits<double>::epsilon()) : limits::epsilon();
+  return (y < 0 ? -y : y) * (5 * eps) + 5 * limits::denorm_min();
+}
+
+// y = f(x) is exact at the given x and f never goes below lo or above hi.
+template<class T> inline
+T libm_down(const T& x, T y, double exact, double lo, boost::true_type)
+{
+  if (x == static_cast<T>(exact)) return y;
+  const T largest = (std::numeric_limits<T>::max)();
+  if (y > largest) y = largest;
+  y -= libm_margin(y);
+  return y < static_cast<T>(lo) ? static_cast<T>(lo) : y;
+}
+
+template<class T> inline
+T libm_up(const T& x, T y, double exact, double hi, boost::true_type)
+{
+  if (x == static_cast<T>(exact)) return y;
+  const T largest = (std::numeric_limits<T>::max)();
+  if (y < -largest) y = -largest;
+  y += libm_margin(y);
+  return y > static_cast<T>(hi) ? static_cast<T>(hi) : y;
+}
+
+// The functions of other types follow the rounding mode.
+template<class T> inline
+T libm_down(const T&, const T& y, double, double, boost::false_type) { return y; }
+template<class T> inline
+T libm_up(const T&, const T& y, double, double, boost::false_type) { return y; }
+
+} // namespace detail
+
 template<class T, class Rounding>
 struct rounded_transc_std: Rounding
 {
-# define BOOST_NUMERIC_INTERVAL_new_func(f) \
+  typedef boost::integral_constant<bool, boost::is_floating_point<T>::value> uses_libm;
+
+# define BOOST_NUMERIC_INTERVAL_new_func(f, using_f, exact, lo, hi) \
     T f##_down(const T& x) \
-    { BOOST_NUMERIC_INTERVAL_using_math(f); \
-      this->downward(); return this->force_rounding(f(x)); } \
+    { using_f(f); \
+      if (uses_libm::value) this->to_nearest(); else this->downward(); \
+      T y = this->force_rounding(f(detail::reload_operand(x))); \
+      return this->force_rounding(detail::libm_down(x, y, exact, lo, uses_libm())); } \
     T f##_up  (const T& x) \
-    { BOOST_NUMERIC_INTERVAL_using_math(f); \
-      this->upward(); return this->force_rounding(f(x)); }
+    { using_f(f); \
+      if (uses_libm::value) this->to_nearest(); else this->upward(); \
+      T y = this->force_rounding(f(detail::reload_operand(x))); \
+      return this->force_rounding(detail::libm_up(x, y, exact, hi, uses_libm())); }
+  BOOST_NUMERIC_INTERVAL_new_func(exp, BOOST_NUMERIC_INTERVAL_using_math, 0, 0, HUGE_VAL)
+  BOOST_NUMERIC_INTERVAL_new_func(log, BOOST_NUMERIC_INTERVAL_using_math, 1, -HUGE_VAL, HUGE_VAL)
+  BOOST_NUMERIC_INTERVAL_new_func(sin, BOOST_NUMERIC_INTERVAL_using_math, 0, -1, 1)
+  BOOST_NUMERIC_INTERVAL_new_func(cos, BOOST_NUMERIC_INTERVAL_using_math, 0, -1, 1)
+  BOOST_NUMERIC_INTERVAL_new_func(tan, BOOST_NUMERIC_INTERVAL_using_math, 0, -HUGE_VAL, HUGE_VAL)
+  BOOST_NUMERIC_INTERVAL_new_func(asin, BOOST_NUMERIC_INTERVAL_using_math, 0, -HUGE_VAL, HUGE_VAL)
+  BOOST_NUMERIC_INTERVAL_new_func(acos, BOOST_NUMERIC_INTERVAL_using_math, 1, 0, HUGE_VAL)
+  BOOST_NUMERIC_INTERVAL_new_func(atan, BOOST_NUMERIC_INTERVAL_using_math, 0, -HUGE_VAL, HUGE_VAL)
+  BOOST_NUMERIC_INTERVAL_new_func(sinh, BOOST_NUMERIC_INTERVAL_using_math, 0, -HUGE_VAL, HUGE_VAL)
+  BOOST_NUMERIC_INTERVAL_new_func(cosh, BOOST_NUMERIC_INTERVAL_using_math, 0, 1, HUGE_VAL)
+  BOOST_NUMERIC_INTERVAL_new_func(tanh, BOOST_NUMERIC_INTERVAL_using_math, 0, -1, 1)
+  BOOST_NUMERIC_INTERVAL_new_func(asinh, BOOST_NUMERIC_INTERVAL_using_ahyp, 0, -HUGE_VAL, HUGE_VAL)
+  BOOST_NUMERIC_INTERVAL_new_func(acosh, BOOST_NUMERIC_INTERVAL_using_ahyp, 1, 0, HUGE_VAL)
+  BOOST_NUMERIC_INTERVAL_new_func(atanh, BOOST_NUMERIC_INTERVAL_using_ahyp, 0, -HUGE_VAL, HUGE_VAL)
+# undef BOOST_NUMERIC_INTERVAL_new_func
+};
+
+// The same bounds, but rounded_arith_opp needs the mode to be upward again afterwards.
+template<class T, class Rounding>
+struct rounded_transc_opp: rounded_transc_std<T, Rounding>
+{
+  typedef rounded_transc_std<T, Rounding> base;
+
+# define BOOST_NUMERIC_INTERVAL_new_func(f) \
+    T f##_down(const T& x) { T y = base::f##_down(x); this->upward(); return y; } \
+    T f##_up  (const T& x) { T y = base::f##_up(x); this->upward(); return y; }
   BOOST_NUMERIC_INTERVAL_new_func(exp)
   BOOST_NUMERIC_INTERVAL_new_func(log)
   BOOST_NUMERIC_INTERVAL_new_func(sin)
@@ -66,65 +145,12 @@ struct rounded_transc_std: Rounding
   BOOST_NUMERIC_INTERVAL_new_func(sinh)
   BOOST_NUMERIC_INTERVAL_new_func(cosh)
   BOOST_NUMERIC_INTERVAL_new_func(tanh)
-# undef BOOST_NUMERIC_INTERVAL_new_func
-# define BOOST_NUMERIC_INTERVAL_new_func(f) \
-    T f##_down(const T& x) \
-    { BOOST_NUMERIC_INTERVAL_using_ahyp(f); \
-      this->downward(); return this->force_rounding(f(x)); } \
-    T f##_up  (const T& x) \
-    { BOOST_NUMERIC_INTERVAL_using_ahyp(f); \
-      this->upward(); return this->force_rounding(f(x)); }
   BOOST_NUMERIC_INTERVAL_new_func(asinh)
   BOOST_NUMERIC_INTERVAL_new_func(acosh)
   BOOST_NUMERIC_INTERVAL_new_func(atanh)
 # undef BOOST_NUMERIC_INTERVAL_new_func
 };
 
-template<class T, class Rounding>
-struct rounded_transc_opp: Rounding
-{
-# define BOOST_NUMERIC_INTERVAL_new_func(f) \
-    T f##_down(const T& x) \
-    { BOOST_NUMERIC_INTERVAL_using_math(f); \
-      this->downward(); T y = this->force_rounding(f(x)); \
-      this->upward(); return y; } \
-    T f##_up  (const T& x) \
-    { BOOST_NUMERIC_INTERVAL_using_math(f); \
-      return this->force_rounding(f(x)); }
-  BOOST_NUMERIC_INTERVAL_new_func(exp)
-  BOOST_NUMERIC_INTERVAL_new_func(log)
-  BOOST_NUMERIC_INTERVAL_new_func(cos)
-  BOOST_NUMERIC_INTERVAL_new_func(acos)
-  BOOST_NUMERIC_INTERVAL_new_func(cosh)
-# undef BOOST_NUMERIC_INTERVAL_new_func
-# define BOOST_NUMERIC_INTERVAL_new_func(f) \
-    T f##_down(const T& x) \
-    { BOOST_NUMERIC_INTERVAL_using_math(f); \
-      return -this->force_rounding(f(-x)); } \
-    T f##_up  (const T& x) \
-    { BOOST_NUMERIC_INTERVAL_using_math(f); \
-      return this->force_rounding(f(x)); }
-  BOOST_NUMERIC_INTERVAL_new_func(sin)
-  BOOST_NUMERIC_INTERVAL_new_func(tan)
-  BOOST_NUMERIC_INTERVAL_new_func(asin)
-  BOOST_NUMERIC_INTERVAL_new_func(atan)
-  BOOST_NUMERIC_INTERVAL_new_func(sinh)
-  BOOST_NUMERIC_INTERVAL_new_func(tanh)
-# undef BOOST_NUMERIC_INTERVAL_new_func
-# define BOOST_NUMERIC_INTERVAL_new_func(f) \
-    T f##_down(const T& x) \
-    { BOOST_NUMERIC_INTERVAL_using_ahyp(f); \
-      this->downward(); T y = this->force_rounding(f(x)); \
-      this->upward(); return y; } \
-    T f##_up  (const T& x) \
-    { BOOST_NUMERIC_INTERVAL_using_ahyp(f); \
-      return this->force_rounding(f(x)); }
-  BOOST_NUMERIC_INTERVAL_new_func(asinh)
-  BOOST_NUMERIC_INTERVAL_new_func(acosh)
-  BOOST_NUMERIC_INTERVAL_new_func(atanh)
-# undef BOOST_NUMERIC_INTERVAL_new_func
-};
-  
 } // namespace interval_lib
 } // namespace numeric
 } // namespace boost

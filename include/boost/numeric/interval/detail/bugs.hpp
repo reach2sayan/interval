@@ -17,14 +17,23 @@
 #  define BOOST_HAS_INV_HYPERBOLIC
 #endif
 
+// ::a is for double only, so prefer the overloads for all types.
+#if defined(__GLIBCXX__) && defined(_GLIBCXX_USE_C99_MATH_TR1) && __cplusplus < 201103L
+#  include <tr1/cmath>
+#  define BOOST_NUMERIC_INTERVAL_using_ahyp(a) using std::tr1::a
+#elif defined(__GLIBCXX__) ? defined(_GLIBCXX_USE_C99_MATH_TR1) : __cplusplus >= 201103L
+#  include <cmath>
+#  define BOOST_NUMERIC_INTERVAL_using_ahyp(a) using std::a
+#endif
+
 #ifdef BOOST_NO_STDC_NAMESPACE
 #  define BOOST_NUMERIC_INTERVAL_using_math(a) using ::a
-#  ifdef BOOST_HAS_INV_HYPERBOLIC
+#  if defined(BOOST_HAS_INV_HYPERBOLIC) && !defined(BOOST_NUMERIC_INTERVAL_using_ahyp)
 #    define BOOST_NUMERIC_INTERVAL_using_ahyp(a) using ::a
 #  endif
 #else
 #  define BOOST_NUMERIC_INTERVAL_using_math(a) using std::a
-#  if defined(BOOST_HAS_INV_HYPERBOLIC)
+#  if defined(BOOST_HAS_INV_HYPERBOLIC) && !defined(BOOST_NUMERIC_INTERVAL_using_ahyp)
 #    if defined(__GLIBCPP__) || defined(__GLIBCXX__)
 #    define BOOST_NUMERIC_INTERVAL_using_ahyp(a) using ::a
 #    else

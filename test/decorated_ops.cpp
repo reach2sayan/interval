@@ -73,7 +73,7 @@ static_assert(detail::less_or_same_infinity(oo, oo) && !detail::less_or_same_inf
 struct jumps_at_zero: continuous_everywhere
 {
   using always_continuous = std::false_type;
-  static bool continuous(I const& x) { return !zero_in(x); }
+  static bool continuous(I const&, I const& x) { return !zero_in(x); }
 };
 
 // Bit k stands for the decoration 4 * k.
@@ -122,6 +122,27 @@ void test_static_bounds()
 {
   boost::mp11::mp_for_each<
     boost::mp11::mp_product<boost::mp11::mp_list, bounds, bounds> >(check_pair());
+}
+
+// Expected decorations straight from the definition, on a grid of eighths.
+template<class F, class G> void check_steps(int line, F f, G g)
+{
+  for (int l = -24; l <= 24; ++l)
+    for (int u = l; u <= 24; ++u)
+    {
+      bool constant = true;
+      for (int k = l; k <= u; ++k) constant = constant && g(k / 8.0) == g(l / 8.0);
+      bool const around = constant && g((l - 0.5) / 8) == g(l / 8.0) && g((u + 0.5) / 8) == g(l / 8.0);
+      check(line, f(dec(l / 8.0, u / 8.0)), g(l / 8.0), g(u / 8.0),
+            around ? com : constant ? dac : def);
+    }
+  BOOST_TEST(is_nai(f(Any(make_nai<I>()))));
+  BOOST_TEST(decoration_part(f(Any(empty<I>()))) == trv);
+  BOOST_TEST(decoration_part(f(dec(1, 1, trv))) == trv);
+  BOOST_TEST(decoration_part(f(dec(-oo, oo, dac))) == def);
+  double const large = 9007199254740994.0; // 2^53 + 2: neighbours are 2 apart
+  bool const at_integers = g(0.875) != g(1) || g(1.125) != g(1);
+  check(line, f(dec(large, large)), g(large), g(large), at_integers ? dac : com);
 }
 
 int main()
@@ -211,6 +232,24 @@ int main()
   BOOST_TEST_EQ(count, 1);
   CHECK(decorate<nonnegative>(sqrt_plus_1, a),
         2, 2.4142135623730954, com);
+
+  check_steps(__LINE__, [](Any const& x) { return sign(x); },
+              [](double x) { return double(x > 0) - double(x < 0); });
+  check_steps(__LINE__, [](Any const& x) { return floor(x); },
+              [](double x) { return double(std::floor(x)); });
+  check_steps(__LINE__, [](Any const& x) { return ceil(x); },
+              [](double x) { return double(std::ceil(x)); });
+  check_steps(__LINE__, [](Any const& x) { return trunc(x); },
+              [](double x) { return double(x < 0 ? std::ceil(x) : std::floor(x)); });
+  check_steps(__LINE__, [](Any const& x) { return round_ties_to_even(x); },
+              [](double x) { return double(x - std::remainder(x, 1.0)); });
+  check_steps(__LINE__, [](Any const& x) { return round_ties_to_away(x); },
+              [](double x) { return double(x < 0 ? std::ceil(x - 0.5) : std::floor(x + 0.5)); });
+  // next to a jump, but not on it
+  CHECK(sign(dec(DBL_MIN, 1)), 1, 1, com);
+  CHECK(round_ties_to_even(dec(1, 1.5 - DBL_EPSILON)), 1, 1, com);
+  using Def = decorated<I, def_dec_t>;
+  BOOST_TEST(is<Def>(floor(c)) && is<Def>(sign(c)));
 
   // each layer adds one level to the one it wraps
   using L0 = layer<trv_dec_t, continuous_everywhere, stays_bounded>;

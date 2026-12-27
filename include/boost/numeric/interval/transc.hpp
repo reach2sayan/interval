@@ -24,24 +24,26 @@
 namespace boost {
 namespace numeric {
 
-template<class T, class Policies> inline
-interval<T, Policies> exp(const interval<T, Policies>& x)
-{
-  typedef interval<T, Policies> I;
-  if (interval_lib::detail::test_input(x))
-    return I::empty();
-  typename Policies::rounding rnd;
-  return I(rnd.exp_down(x.lower()), rnd.exp_up(x.upper()), true);
-}
+// The nondecreasing functions that are defined everywhere.
+# define BOOST_NUMERIC_INTERVAL_new_func(f) \
+    template<class T, class Policies> inline \
+    interval<T, Policies> f(const interval<T, Policies>& x) \
+    { \
+      BOOST_NUMERIC_INTERVAL_begin(interval_lib::detail::test_input(x)) \
+      return I(rnd.f##_down(x.lower()), rnd.f##_up(x.upper()), true); \
+    }
+  BOOST_NUMERIC_INTERVAL_new_func(exp)
+  BOOST_NUMERIC_INTERVAL_new_func(atan)
+  BOOST_NUMERIC_INTERVAL_new_func(sinh)
+  BOOST_NUMERIC_INTERVAL_new_func(tanh)
+  BOOST_NUMERIC_INTERVAL_new_func(asinh)
+# undef BOOST_NUMERIC_INTERVAL_new_func
 
 template<class T, class Policies> inline
 interval<T, Policies> log(const interval<T, Policies>& x)
 {
-  typedef interval<T, Policies> I;
-  if (interval_lib::detail::test_input(x) ||
-      !interval_lib::user::is_pos(x.upper()))
-    return I::empty();
-  typename Policies::rounding rnd;
+  BOOST_NUMERIC_INTERVAL_begin(interval_lib::detail::test_input(x)
+    || !interval_lib::user::is_pos(x.upper()))
   typedef typename Policies::checking checking;
   T l = !interval_lib::user::is_pos(x.lower())
              ? checking::neg_inf() : rnd.log_down(x.lower());
@@ -80,10 +82,7 @@ interval<T, Policies> cos(const interval<T, Policies>& x)
 template<class T, class Policies> inline
 interval<T, Policies> sin(const interval<T, Policies>& x)
 {
-  typedef interval<T, Policies> I;
-  if (interval_lib::detail::test_input(x))
-    return I::empty();
-  typename Policies::rounding rnd;
+  BOOST_NUMERIC_INTERVAL_begin(interval_lib::detail::test_input(x))
   typedef typename interval_lib::unprotect<I>::type R;
   I r = cos((const R&)x - interval_lib::pi_half<R>());
   (void)&rnd;
@@ -93,10 +92,7 @@ interval<T, Policies> sin(const interval<T, Policies>& x)
 template<class T, class Policies> inline
 interval<T, Policies> tan(const interval<T, Policies>& x)
 {
-  typedef interval<T, Policies> I;
-  if (interval_lib::detail::test_input(x))
-    return I::empty();
-  typename Policies::rounding rnd;
+  BOOST_NUMERIC_INTERVAL_begin(interval_lib::detail::test_input(x))
   typedef typename interval_lib::unprotect<I>::type R;
 
   // get lower bound within [-pi/2, pi/2]
@@ -113,11 +109,8 @@ interval<T, Policies> tan(const interval<T, Policies>& x)
 template<class T, class Policies> inline
 interval<T, Policies> asin(const interval<T, Policies>& x)
 {
-  typedef interval<T, Policies> I;
-  if (interval_lib::detail::test_input(x)
-     || x.upper() < static_cast<T>(-1) || x.lower() > static_cast<T>(1))
-    return I::empty();
-  typename Policies::rounding rnd;
+  BOOST_NUMERIC_INTERVAL_begin(interval_lib::detail::test_input(x)
+    || x.upper() < static_cast<T>(-1) || x.lower() > static_cast<T>(1))
   T l = (x.lower() <= static_cast<T>(-1))
              ? -interval_lib::constants::pi_half_upper<T>()
              : rnd.asin_down(x.lower());
@@ -130,11 +123,8 @@ interval<T, Policies> asin(const interval<T, Policies>& x)
 template<class T, class Policies> inline
 interval<T, Policies> acos(const interval<T, Policies>& x)
 {
-  typedef interval<T, Policies> I;
-  if (interval_lib::detail::test_input(x)
-     || x.upper() < static_cast<T>(-1) || x.lower() > static_cast<T>(1))
-    return I::empty();
-  typename Policies::rounding rnd;
+  BOOST_NUMERIC_INTERVAL_begin(interval_lib::detail::test_input(x)
+    || x.upper() < static_cast<T>(-1) || x.lower() > static_cast<T>(1))
   T l = (x.upper() >= static_cast<T>(1) )
           ? static_cast<T>(0)
           : rnd.acos_down(x.upper());
@@ -145,32 +135,9 @@ interval<T, Policies> acos(const interval<T, Policies>& x)
 }
 
 template<class T, class Policies> inline
-interval<T, Policies> atan(const interval<T, Policies>& x)
-{
-  typedef interval<T, Policies> I;
-  if (interval_lib::detail::test_input(x))
-    return I::empty();
-  typename Policies::rounding rnd;
-  return I(rnd.atan_down(x.lower()), rnd.atan_up(x.upper()), true);
-}
-
-template<class T, class Policies> inline
-interval<T, Policies> sinh(const interval<T, Policies>& x)
-{
-  typedef interval<T, Policies> I;
-  if (interval_lib::detail::test_input(x))
-    return I::empty();
-  typename Policies::rounding rnd;
-  return I(rnd.sinh_down(x.lower()), rnd.sinh_up(x.upper()), true);
-}
-
-template<class T, class Policies> inline
 interval<T, Policies> cosh(const interval<T, Policies>& x)
 {
-  typedef interval<T, Policies> I;
-  if (interval_lib::detail::test_input(x))
-    return I::empty();
-  typename Policies::rounding rnd;
+  BOOST_NUMERIC_INTERVAL_begin(interval_lib::detail::test_input(x))
   if (interval_lib::user::is_neg(x.upper()))
     return I(rnd.cosh_down(x.upper()), rnd.cosh_up(x.lower()), true);
   else if (!interval_lib::user::is_neg(x.lower()))
@@ -180,32 +147,9 @@ interval<T, Policies> cosh(const interval<T, Policies>& x)
 }
 
 template<class T, class Policies> inline
-interval<T, Policies> tanh(const interval<T, Policies>& x)
-{
-  typedef interval<T, Policies> I;
-  if (interval_lib::detail::test_input(x))
-    return I::empty();
-  typename Policies::rounding rnd;
-  return I(rnd.tanh_down(x.lower()), rnd.tanh_up(x.upper()), true);
-}
-
-template<class T, class Policies> inline
-interval<T, Policies> asinh(const interval<T, Policies>& x)
-{
-  typedef interval<T, Policies> I;
-  if (interval_lib::detail::test_input(x))
-    return I::empty();
-  typename Policies::rounding rnd;
-  return I(rnd.asinh_down(x.lower()), rnd.asinh_up(x.upper()), true);
-}
-
-template<class T, class Policies> inline
 interval<T, Policies> acosh(const interval<T, Policies>& x)
 {
-  typedef interval<T, Policies> I;
-  if (interval_lib::detail::test_input(x) || x.upper() < static_cast<T>(1))
-    return I::empty();
-  typename Policies::rounding rnd;
+  BOOST_NUMERIC_INTERVAL_begin(interval_lib::detail::test_input(x) || x.upper() < static_cast<T>(1))
   T l = x.lower() <= static_cast<T>(1) ? static_cast<T>(0) : rnd.acosh_down(x.lower());
   return I(l, rnd.acosh_up(x.upper()), true);
 }
@@ -213,11 +157,8 @@ interval<T, Policies> acosh(const interval<T, Policies>& x)
 template<class T, class Policies> inline
 interval<T, Policies> atanh(const interval<T, Policies>& x)
 {
-  typedef interval<T, Policies> I;
-  if (interval_lib::detail::test_input(x)
-      || x.upper() < static_cast<T>(-1) || x.lower() > static_cast<T>(1))
-    return I::empty();
-  typename Policies::rounding rnd;
+  BOOST_NUMERIC_INTERVAL_begin(interval_lib::detail::test_input(x)
+    || x.upper() < static_cast<T>(-1) || x.lower() > static_cast<T>(1))
   typedef typename Policies::checking checking;
   T l = (x.lower() <= static_cast<T>(-1))
              ? checking::neg_inf() : rnd.atanh_down(x.lower());

@@ -73,4 +73,10 @@ bool test_input(const T& x, const T& y) {
 } // namespace numeric
 } // namespace boost
 
+// The opening of a function: declares I and rnd, and returns empty if the condition holds.
+#define BOOST_NUMERIC_INTERVAL_begin(invalid) \
+  typedef interval<T, Policies> I; \
+  if (invalid) return I::empty(); \
+  typename Policies::rounding rnd;
+
 #endif // BOOST_NUMERIC_INTERVAL_DETAIL_TEST_INPUT_HPP
