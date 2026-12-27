@@ -2,7 +2,8 @@
  *
  * This header provides some auxiliary arithmetic
  * functions: fmod, sqrt, square, pov, inverse, sign,
- * rounding to an integer and a multi-interval division.
+ * rounding to an integer, fma, cancellative subtraction
+ * and addition, and a multi-interval division.
  *
  * Copyright 2002-2003 Hervé Brönnimann, Guillaume Melquiond, Sylvain Pion
  *
@@ -21,6 +22,8 @@
 #include <boost/numeric/interval/detail/division.hpp>
 #include <boost/numeric/interval/arith.hpp>
 #include <boost/numeric/interval/policies.hpp>
+#include <boost/limits.hpp>
+#include <boost/type_traits/conditional.hpp>
 #include <algorithm>
 #include <cassert>
 #include <boost/config/no_tr1/cmath.hpp>
@@ -93,16 +96,42 @@ template<class Rounding, class T> inline T round_ties_to_even(Rounding& rnd, con
 template<class Rounding, class T> inline T round_ties_to_away(Rounding& rnd, const T& x)
 { return round_to_nearest(rnd, x, false); }
 
+// Stands in for the rounding policy where floor and ceil are exact, so no mode is saved.
+template<class T> struct exact_int_rounding
+{
+  T int_down(const T& x) { BOOST_NUMERIC_INTERVAL_using_math(floor); return floor(x); }
+  T int_up  (const T& x) { BOOST_NUMERIC_INTERVAL_using_math(ceil); return ceil(x); }
+};
+template<class T> inline T trunc(exact_int_rounding<T>&, const T& x)
+{ using std::trunc; return trunc(x); }
+template<class T> inline T round_ties_to_away(exact_int_rounding<T>&, const T& x)
+{ using std::round; return round(x); }
+// x - floor(x) is exact except in (-1, 0), where its rounding cannot change the result.
+template<class T> inline T round_ties_to_even(exact_int_rounding<T>&, const T& x)
+{
+  using std::floor;
+  const T n = floor(x), d = x - n, half = static_cast<T>(0.5);
+  bool up = d > half;
+  if (d == half) up = n - 2 * floor(n / 2) != 0; // odd
+  return n + static_cast<T>(up);
+}
+
+template<class T, class Policies> struct int_rounding
+  : boost::conditional<has_exact_floor<T>::value, exact_int_rounding<T>,
+                       typename Policies::rounding> {};
+
 } // namespace detail
 } // namespace interval_lib
 
-# define BOOST_NUMERIC_INTERVAL_new_func(f) \
-    template<class T, class Policies> inline \
-    interval<T, Policies> f(const interval<T, Policies>& x) \
-    { \
-      BOOST_NUMERIC_INTERVAL_begin(interval_lib::detail::test_input(x)) \
-      return I(interval_lib::detail::f(rnd, x.lower()), \
-               interval_lib::detail::f(rnd, x.upper()), true); \
+# define BOOST_NUMERIC_INTERVAL_new_func(f)                                    \
+    template<class T, class Policies> inline                                   \
+    interval<T, Policies> f(const interval<T, Policies>& x)                    \
+    {                                                                          \
+      using I = interval<T, Policies>;                                         \
+      if (interval_lib::detail::test_input(x)) return I::empty();              \
+      typename interval_lib::detail::int_rounding<T, Policies>::type rnd;      \
+      return I(interval_lib::detail::f(rnd, x.lower()),                        \
+               interval_lib::detail::f(rnd, x.upper()), true);                 \
     }
   BOOST_NUMERIC_INTERVAL_new_func(sign)
   BOOST_NUMERIC_INTERVAL_new_func(floor)
@@ -111,6 +140,134 @@ template<class Rounding, class T> inline T round_ties_to_away(Rounding& rnd, con
   BOOST_NUMERIC_INTERVAL_new_func(round_ties_to_even)
   BOOST_NUMERIC_INTERVAL_new_func(round_ties_to_away)
 # undef BOOST_NUMERIC_INTERVAL_new_func
+
+// x * y + z, rounded once at each bound: the extremes of x * y are at corners, as in operator*.
+template<class T, class Policies> inline
+interval<T, Policies> fma(const interval<T, Policies>& x, const interval<T, Policies>& y,
+                          const interval<T, Policies>& z)
+{
+  BOOST_USING_STD_MIN();
+  BOOST_USING_STD_MAX();
+  BOOST_NUMERIC_INTERVAL_begin(interval_lib::detail::test_input(x, y) ||
+                               interval_lib::detail::test_input(z))
+  using interval_lib::user::is_neg;
+  using interval_lib::user::is_pos;
+  const T& xl = x.lower();
+  const T& xu = x.upper();
+  const T& yl = y.lower();
+  const T& yu = y.upper();
+  const T& zl = z.lower();
+  const T& zu = z.upper();
+  const bool xn = is_neg(xl), xp = is_pos(xu), yn = is_neg(yl), yp = is_pos(yu);
+
+  if (!(xn || xp) || !(yn || yp)) // a factor is [0, 0]
+    return z;
+  if (xn && xp) {
+    if (yn && yp)               // M * M
+      return I(min BOOST_PREVENT_MACRO_SUBSTITUTION(rnd.fma_down(xl, yu, zl), rnd.fma_down(xu, yl, zl)),
+               max BOOST_PREVENT_MACRO_SUBSTITUTION(rnd.fma_up  (xl, yl, zu), rnd.fma_up  (xu, yu, zu)), true);
+    if (yn)                     // M * N
+      return I(rnd.fma_down(xu, yl, zl), rnd.fma_up(xl, yl, zu), true);
+    return I(rnd.fma_down(xl, yu, zl), rnd.fma_up(xu, yu, zu), true); // M * P
+  }
+  if (xn) {
+    if (yn && yp)               // N * M
+      return I(rnd.fma_down(xl, yu, zl), rnd.fma_up(xl, yl, zu), true);
+    if (yn)                     // N * N
+      return I(rnd.fma_down(xu, yu, zl), rnd.fma_up(xl, yl, zu), true);
+    return I(rnd.fma_down(xl, yu, zl), rnd.fma_up(xu, yl, zu), true); // N * P
+  }
+  if (yn && yp)                 // P * M
+    return I(rnd.fma_down(xu, yl, zl), rnd.fma_up(xu, yu, zu), true);
+  if (yn)                       // P * N
+    return I(rnd.fma_down(xu, yl, zl), rnd.fma_up(xl, yu, zu), true);
+  return I(rnd.fma_down(xl, yl, zl), rnd.fma_up(xu, yu, zu), true);   // P * P
+}
+
+namespace interval_lib {
+namespace detail {
+
+// 2Sum is exact only without excess precision.
+#if defined(__FLT_EVAL_METHOD__)
+const bool exact_two_sum = __FLT_EVAL_METHOD__ == 0;
+#elif defined(_M_X64) || defined(_M_ARM64) || defined(_M_ARM) || (defined(_M_IX86_FP) && _M_IX86_FP >= 2)
+const bool exact_two_sum = true;
+#else
+const bool exact_two_sum = false;
+#endif
+
+template<class T> inline bool is_unbounded(const T& l, const T& u)
+{
+  using lim = std::numeric_limits<T>;
+  return lim::has_infinity && (l == -lim::infinity() || u == lim::infinity());
+}
+
+// s + e == a + b exactly, in round to nearest.
+template<class Rounding, class T> inline
+void two_sum(Rounding& rnd, const T& a, const T& b, T& s, T& e)
+{
+  const T a0 = reload_operand(a);
+  s = rnd.force_rounding(a0 + b);
+  const T b1 = rnd.force_rounding(s - a0);
+  const T a1 = rnd.force_rounding(s - b1);
+  e = rnd.force_rounding(rnd.force_rounding(a0 - a1) + rnd.force_rounding(b - b1));
+}
+
+// Whether xu - xl >= yu - yl exactly, for bounded x and y; false where it cannot tell.
+template<class Rounding, class T> inline
+bool not_narrower(Rounding& rnd, const T& xl, const T& xu, const T& yl, const T& yu)
+{
+  if (!(rnd.sub_down(xu, xl) < rnd.sub_up(yu, yl))) return true;
+  if (rnd.sub_up(xu, xl) < rnd.sub_down(yu, yl)) return false;
+
+  using lim = std::numeric_limits<T>;
+  if (!(lim::is_iec559 && exact_two_sum)) return false;
+  rnd.to_nearest();
+  T sx, ex, sy, ey;
+  two_sum(rnd, xu, -xl, sx, ex);
+  two_sum(rnd, yu, -yl, sy, ey);
+  bool r;
+  if (sx != sy || sx != lim::infinity())
+  {
+    r = sx > sy || (sx == sy && ex >= ey);
+  }
+  else
+  {
+    // Both widths overflow, so xl, yl < 0 < xu, yu: compare xu - yu with xl - yl.
+    two_sum(rnd, xu, -yu, sx, ex);
+    two_sum(rnd, xl, -yl, sy, ey);
+    r = sx > sy || (sx == sy && ex >= ey);
+  }
+  rnd.init();
+  return r;
+}
+
+} // namespace detail
+} // namespace interval_lib
+
+// The tightest z with y + z containing x, or Entire if there is none (IEEE 1788.1, 6.7.3).
+template<class T, class Policies> inline
+interval<T, Policies> cancel_minus(const interval<T, Policies>& x, const interval<T, Policies>& y)
+{
+  using I = interval<T, Policies>;
+  using interval_lib::detail::is_unbounded;
+  const bool x_empty = interval_lib::detail::test_input(x);
+  const bool y_empty = interval_lib::detail::test_input(y);
+  if (!y_empty && is_unbounded(y.lower(), y.upper())) return I::whole();
+  if (x_empty) return I::empty();
+  if (y_empty || is_unbounded(x.lower(), x.upper()))  return I::whole();
+
+  typename Policies::rounding rnd;
+  return interval_lib::detail::not_narrower(rnd, x.lower(), x.upper(), y.lower(), y.upper())
+    ? I(rnd.sub_down(x.lower(), y.lower()), rnd.sub_up(x.upper(), y.upper()), true)
+    : I::whole();
+}
+
+template<class T, class Policies> inline
+interval<T, Policies> cancel_plus(const interval<T, Policies>& x, const interval<T, Policies>& y)
+{
+  return cancel_minus(x, -y);
+}
 
 namespace interval_lib {
 
@@ -141,8 +298,7 @@ template<class T, class Policies> inline
 interval<T, Policies> division_part2(const interval<T, Policies>& x,
                                      const interval<T, Policies>& y, bool b = true)
 {
-  if (!b) return interval<T, Policies>::empty();
-  return detail::div_zero_part2(x, y);
+  return (!b) ? interval<T, Policies>::empty() : detail::div_zero_part2(x, y);
 }
 
 template<class T, class Policies> inline

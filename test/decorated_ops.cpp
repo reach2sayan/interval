@@ -1,5 +1,5 @@
 /* Boost test/decorated_ops.cpp
- * decorated operations and their layers
+ * decorated operations
  *
  * Copyright 2026 Sayan Samanta
  *
@@ -63,8 +63,6 @@ template<class X> void test_std_names(X const& x)
   BOOST_TEST(is<X>(max BOOST_PREVENT_MACRO_SUBSTITUTION (x, x)));
 }
 
-static_assert(detail::weaker(com) == com && detail::weaker(com, trv, dac) == trv, "");
-static_assert(detail::reasons(undefined_operation, 0, invalid_operand) == 5, "");
 static_assert(continuous_everywhere::defined(1) && continuous_everywhere::continuous(1), "");
 static_assert(!no_point_function::defined(1) && nonnegative::continuous(1), "");
 static_assert(detail::plus_zero(-2.0) == -2 && detail::nan<double>() != detail::nan<double>(), "");
@@ -193,6 +191,17 @@ int main()
   CHECK_EMPTY(empty<I>() + dec(1, 2));
   CHECK_EMPTY((min)(empty<I>(), dec(1, 2)));
 
+  // fma is continuous everywhere; cancel_minus and cancel_plus are always trv (5.7.1)
+  CHECK(fma(dec(1, 2), dec(-3, 5), dec(1, 1)), -5, 11, com);
+  CHECK(fma(dec(1, 2), dec(3, 5), dec(1, 1, def)), 4, 11, def);
+  CHECK(fma(dec(0, DBL_MAX), dec(2, 2), dec(0, 0)), 0, oo, dac);
+  CHECK(fma(dec(0, 0), dec(0, oo, dac), dec(1, 2)), 1, 2, dac);
+  CHECK_EMPTY(fma(dec(1, 2), empty<I>(), dec(1, 2)));
+  CHECK(cancel_minus(dec(1, 5), dec(1, 2)), 0, 3, trv);
+  CHECK(cancel_plus(dec(1, 5), dec(-2, -1)), 0, 3, trv);
+  CHECK(cancel_minus(dec(0, 1), dec(0, 2)), -oo, oo, trv);
+  CHECK_EMPTY(cancel_minus(empty<I>(), dec(1, 2)));
+
   // static bounds
   Com const c = constant<I, 2>();
   Dac const e = entire<I>();
@@ -200,7 +209,8 @@ int main()
   Nai const n = make_nai<I>();
   BOOST_TEST(is<Com>(-c) && is<Com>(abs(c)) && is<Com>((min)(c, c)) && is<Com>((max)(c, c)));
   BOOST_TEST(is<Dac>(c + c) && is<Dac>(c - e) && is<Dac>(c * e) && is<Dac>(square(c)));
-  BOOST_TEST(is<Dac>((min)(c, e)) && is<Dac>(-e));
+  BOOST_TEST(is<Dac>((min)(c, e)) && is<Dac>(-e) && is<Dac>(fma(c, c, c)));
+  BOOST_TEST(is<Trv>(cancel_minus(c, c)) && is<Trv>(cancel_plus(c, e)) && is<Any>(fma(c, a, c)));
   BOOST_TEST(is<Trv>(sqrt(c)) && is<Trv>(c / c) && is<Trv>(multiplicative_inverse(c)));
   BOOST_TEST(is<Trv>(hull(c, c)) && is<Trv>(intersect(c, e)) && is<Trv>(c + empty<I>()));
   BOOST_TEST(is<Any>(a + c) && is<Any>(sqrt(a)) && is<Any>(hull(a, c)));
@@ -213,6 +223,8 @@ int main()
   BOOST_TEST(is_nai(-bad) && is_nai(abs(bad)) && is_nai(square(bad)) && is_nai(sqrt(bad)));
   BOOST_TEST(is_nai(multiplicative_inverse(bad)) && is_nai((min)(a, bad)) && is_nai((max)(bad, a)));
   BOOST_TEST(is_nai(intersect(a, bad)) && is_nai(hull(bad, a)) && is_nai(hull(empty<I>(), bad)));
+  BOOST_TEST(is_nai(fma(a, a, bad)) && is_nai(fma(bad, a, a)) && is_nai(cancel_minus(a, bad)));
+  BOOST_TEST(is_nai(cancel_plus(bad, a)) && is<Nai>(fma(c, n, c)));
   BOOST_TEST_EQ(test_exceptions(), 0u);
   BOOST_TEST(boost::numeric::empty(interval_part(hull(bad, a)))); // NaI is (Empty, ill)
   Any const undefined = nums_to_interval<I>(2, 1), invalid = new_dec(I(oo, oo));
@@ -270,29 +282,20 @@ int main()
   using Def = decorated<I, def_dec_t>;
   BOOST_TEST(is<Def>(floor(c)) && is<Def>(sign(c)));
 
-  // each layer adds one level to the one it wraps
-  using L0 = layer<trv_dec_t, continuous_everywhere, stays_bounded>;
-  using L1 = layer<def_dec_t, continuous_everywhere, stays_bounded>;
-  using L2 = layer<dac_dec_t, continuous_everywhere, stays_bounded>;
-  using L3 = layer<com_dec_t, continuous_everywhere, stays_bounded>;
-  I const b(1, 2);
-  detail::function_of<I, I> const id = [](I const& x) { return x; };
-  BOOST_TEST(decoration_part(L0::apply(id, b)) == trv);
-  BOOST_TEST(decoration_part(L1::apply(id, b)) == def);
-  BOOST_TEST(decoration_part(L2::apply(id, b)) == dac);
-  BOOST_TEST(decoration_part(L3::apply(id, b)) == com);
-  BOOST_TEST(decoration_part(L3::apply(id, I(1, oo))) == dac);
-  BOOST_TEST(decoration_part(L3::apply(id, I::empty())) == trv);
-  // a bounded result of an unbounded input, and a function that jumps
-  detail::function_of<I, I> const one = [](I const&) { return I(1); };
-  BOOST_TEST(decoration_part(L3::apply(one, I(1, oo))) == dac);
-  BOOST_TEST(decoration_part(layers<jumps_at_zero, stays_bounded>::apply(one, I(-1, 1))) == def);
-  BOOST_TEST(decoration_part(layers<jumps_at_zero, stays_bounded>::apply(one, b)) == com);
-  BOOST_TEST((std::is_same<L0::bound, trv_dec_t>::value));
-  BOOST_TEST((std::is_same<L1::bound, def_dec_t>::value));
-  BOOST_TEST((std::is_same<L2::bound, dac_dec_t>::value));
-  BOOST_TEST((std::is_same<L3::bound, com_dec_t>::value));
-  BOOST_TEST((std::is_same<layers<nonnegative, stays_bounded>::bound, trv_dec_t>::value));
+  // each condition of 5.2 raises the decoration one level
+  using CE = continuous_everywhere;
+  I const b(1, 2), one(1);
+  BOOST_TEST(detail::local_decoration<CE>(b, b) == com);
+  BOOST_TEST(detail::local_decoration<CE>(I(1, oo), I(1, oo)) == dac);
+  BOOST_TEST(detail::local_decoration<CE>(one, I(1, oo)) == dac); // bounded result, unbounded input
+  BOOST_TEST(detail::local_decoration<CE>(I::empty(), I::empty()) == trv);
+  BOOST_TEST(detail::local_decoration<jumps_at_zero>(one, I(-1, 1)) == def);
+  BOOST_TEST(detail::local_decoration<jumps_at_zero>(one, b) == com);
+  BOOST_TEST(detail::local_decoration<nonnegative>(b, I(-1, 4)) == trv);
+  BOOST_TEST((std::is_same<detail::static_bound<CE, stays_bounded>, com_dec_t>::value));
+  BOOST_TEST((std::is_same<detail::static_bound<CE, may_overflow>, dac_dec_t>::value));
+  BOOST_TEST((std::is_same<detail::static_bound<jumps_at_zero, stays_bounded>, def_dec_t>::value));
+  BOOST_TEST((std::is_same<detail::static_bound<nonnegative, stays_bounded>, trv_dec_t>::value));
 
   // opt-in: bare and decorated intervals do not mix
   BOOST_TEST((!std::is_convertible<I, Any>::value && !std::is_convertible<Any, I>::value));

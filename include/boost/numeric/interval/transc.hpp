@@ -25,12 +25,12 @@ namespace boost {
 namespace numeric {
 
 // The nondecreasing functions that are defined everywhere.
-# define BOOST_NUMERIC_INTERVAL_new_func(f) \
-    template<class T, class Policies> inline \
-    interval<T, Policies> f(const interval<T, Policies>& x) \
-    { \
-      BOOST_NUMERIC_INTERVAL_begin(interval_lib::detail::test_input(x)) \
-      return I(rnd.f##_down(x.lower()), rnd.f##_up(x.upper()), true); \
+# define BOOST_NUMERIC_INTERVAL_new_func(f)                                    \
+    template<class T, class Policies> inline                                   \
+    interval<T, Policies> f(const interval<T, Policies>& x)                    \
+    {                                                                          \
+      BOOST_NUMERIC_INTERVAL_begin(interval_lib::detail::test_input(x))        \
+      return I(rnd.f##_down(x.lower()), rnd.f##_up(x.upper()), true);          \
     }
   BOOST_NUMERIC_INTERVAL_new_func(exp)
   BOOST_NUMERIC_INTERVAL_new_func(exp2)
@@ -41,16 +41,16 @@ namespace numeric {
   BOOST_NUMERIC_INTERVAL_new_func(asinh)
 # undef BOOST_NUMERIC_INTERVAL_new_func
 
-# define BOOST_NUMERIC_INTERVAL_new_func(f) \
-    template<class T, class Policies> inline \
-    interval<T, Policies> f(const interval<T, Policies>& x) \
-    { \
-      BOOST_NUMERIC_INTERVAL_begin(interval_lib::detail::test_input(x) \
-        || !interval_lib::user::is_pos(x.upper())) \
-      typedef typename Policies::checking checking; \
-      T l = !interval_lib::user::is_pos(x.lower()) \
-                 ? checking::neg_inf() : rnd.f##_down(x.lower()); \
-      return I(l, rnd.f##_up(x.upper()), true); \
+# define BOOST_NUMERIC_INTERVAL_new_func(f)                                    \
+    template<class T, class Policies> inline                                   \
+    interval<T, Policies> f(const interval<T, Policies>& x)                    \
+    {                                                                          \
+      BOOST_NUMERIC_INTERVAL_begin(interval_lib::detail::test_input(x)         \
+        || !interval_lib::user::is_pos(x.upper()))                             \
+      using checking = typename Policies::checking;                            \
+      T l = !interval_lib::user::is_pos(x.lower())                             \
+                 ? checking::neg_inf() : rnd.f##_down(x.lower());              \
+      return I(l, rnd.f##_up(x.upper()), true);                                \
     }
   BOOST_NUMERIC_INTERVAL_new_func(log)
   BOOST_NUMERIC_INTERVAL_new_func(log2)

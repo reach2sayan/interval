@@ -43,7 +43,7 @@ template<class I> bool is(I const& x, typename I::base_type l, typename I::base_
 
 template<class I> void check(I const& x, double const* l, double const* u)
 {
-  typedef typename I::base_type T;
+  using T = typename I::base_type;
   BOOST_TEST(is(sign(x),               T(l[1]), T(u[1])));
   BOOST_TEST(is(floor(x),              T(l[2]), T(u[2])));
   BOOST_TEST(is(ceil(x),               T(l[3]), T(u[3])));
@@ -60,11 +60,34 @@ template<class I> void check_unchanged(typename I::base_type v)
   BOOST_TEST(is(round_ties_to_even(x), v, v) && is(round_ties_to_away(x), v, v));
 }
 
-template<class T> void test()
+// Counts the mode switches, which int_down and int_up skip for built-in types.
+int switches = 0;
+template<class T> struct counting: il::rounding_control<T>
 {
-  typedef boost::numeric::interval<T,
-    il::policies<il::save_state<il::rounded_transc_std<T> >, il::checking_base<T> > > I;
-  typedef std::numeric_limits<T> limits;
+  static void upward()     { ++switches; il::rounding_control<T>::upward(); }
+  static void downward()   { ++switches; il::rounding_control<T>::downward(); }
+  static void to_nearest() { ++switches; il::rounding_control<T>::to_nearest(); }
+};
+
+template<class T> void test_no_switches()
+{
+  using I = boost::numeric::interval<T, il::policies<
+    il::save_state<il::rounded_arith_std<T, counting<T> > >, il::checking_base<T> > >;
+  I const x(T(-2.5), T(3.5));
+  switches = 0;
+  BOOST_TEST(is(floor(x), -3, 3) && is(ceil(x), -2, 4) && is(trunc(x), -2, 3));
+  BOOST_TEST(is(round_ties_to_even(x), -2, 4) && is(round_ties_to_away(x), -3, 4));
+  BOOST_TEST_EQ(switches, 0);
+  BOOST_TEST(il::has_exact_floor<T>::value);
+}
+
+template<class T> void test(void (*mode)() = 0)
+{
+  using I = boost::numeric::interval<T,
+    il::policies<il::save_state<il::rounded_transc_std<T> >, il::checking_base<T> > >;
+  // The step functions run in the caller's rounding mode.
+  if (mode) mode();
+  using limits = std::numeric_limits<T>;
   T const inf = limits::infinity(), eps = limits::epsilon();
 
   for (int i = 0; i < rows; ++i)
@@ -94,6 +117,13 @@ template<class T> void test()
   BOOST_TEST(empty(sign(none)) && empty(floor(none)) && empty(ceil(none)));
   BOOST_TEST(empty(trunc(none)) && empty(round_ties_to_even(none)) &&
              empty(round_ties_to_away(none)));
+  if (mode) il::rounding_control<T>::to_nearest();
+}
+
+template<class T> void test_modes()
+{
+  test<T>(&il::rounding_control<T>::upward);
+  test<T>(&il::rounding_control<T>::downward);
 }
 
 int main()
@@ -101,5 +131,11 @@ int main()
   test<float>();
   test<double>();
   test<long double>();
+  test_modes<float>();
+  test_modes<double>();
+  test_modes<long double>();
+  test_no_switches<float>();
+  test_no_switches<double>();
+  test_no_switches<long double>();
   return boost::report_errors();
 }

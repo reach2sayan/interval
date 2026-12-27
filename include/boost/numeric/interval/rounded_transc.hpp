@@ -65,7 +65,7 @@ struct rounded_transc_exact: Rounding
   BOOST_NUMERIC_INTERVAL_new_func(tanh)
   BOOST_NUMERIC_INTERVAL_new_func(log10)
 # undef BOOST_NUMERIC_INTERVAL_new_func
-# define BOOST_NUMERIC_INTERVAL_new_func(f) \
+# define BOOST_NUMERIC_INTERVAL_new_func(f)                                    \
     T f##_down(const T& x) { BOOST_NUMERIC_INTERVAL_using_pow(f); return f(x); } \
     T f##_up  (const T& x) { BOOST_NUMERIC_INTERVAL_using_pow(f); return f(x); }
   BOOST_NUMERIC_INTERVAL_new_func(exp2)
@@ -87,7 +87,7 @@ namespace detail {
 // the rounding mode, so for the built-in types the result is widened instead.
 template<class T> inline T libm_margin(const T& y)
 {
-  typedef std::numeric_limits<T> limits;
+  using limits = std::numeric_limits<T>;
   // double-double has 106 digits, but its epsilon() is the smallest number
   const T eps = limits::digits == 106 ?
     static_cast<T>(std::numeric_limits<double>::epsilon()) *
@@ -127,7 +127,7 @@ T libm_up(const T&, const T& y, double, double, boost::false_type) { return y; }
 template<class T, class Rounding>
 struct rounded_transc_std: Rounding
 {
-  typedef boost::integral_constant<bool, boost::is_floating_point<T>::value> uses_libm;
+  using uses_libm = boost::integral_constant<bool, boost::is_floating_point<T>::value>;
 
 # define BOOST_NUMERIC_INTERVAL_new_func(f, using_f, exact, lo, hi) \
     T f##_down(const T& x) \
@@ -165,7 +165,7 @@ struct rounded_transc_std: Rounding
 template<class T, class Rounding>
 struct rounded_transc_opp: rounded_transc_std<T, Rounding>
 {
-  typedef rounded_transc_std<T, Rounding> base;
+  using base = rounded_transc_std<T, Rounding>;
 
 # define BOOST_NUMERIC_INTERVAL_new_func(f) \
     T f##_down(const T& x) { T y = base::f##_down(x); this->upward(); return y; } \

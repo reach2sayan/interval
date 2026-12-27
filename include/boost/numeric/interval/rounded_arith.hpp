@@ -15,6 +15,7 @@
 #include <boost/config/no_tr1/cmath.hpp>
 #include <boost/limits.hpp>
 #include <boost/type_traits/integral_constant.hpp>
+#include <boost/type_traits/is_floating_point.hpp>
 #include <boost/type_traits/remove_cv.hpp>
 #if defined(_MSC_VER) && defined(_M_IX86) && _M_IX86_FP >= 1
 #  include <emmintrin.h>
@@ -23,6 +24,10 @@
 namespace boost {
 namespace numeric {
 namespace interval_lib {
+
+// Whether floor(x) and ceil(x), from std or found by ADL, are exact in every rounding mode.
+// Specialise it for a user type to have int_down and int_up use them, with no mode switch.
+template<class T> struct has_exact_floor: boost::is_floating_point<T> {};
 
 namespace detail {
 
@@ -129,6 +134,10 @@ inline long double sqrt_rounded(const long double& x)
 { return sqrt_rounded(static_cast<double>(x)); }  // same format on MSVC
 #endif
 
+// x * y + z with one rounding, in the current rounding mode.
+template<class T> inline T fma_rounded(const T& x, const T& y, const T& z)
+{ using std::fma; return fma(x, y, z); }
+
 // (x + y) / 2, except when x + y overflows although x and y are finite:
 // then both halvings are exact and x / 2 + y / 2 is the same midpoint.
 template<class T> inline T median_aux(const T& x, const T& y)
@@ -163,6 +172,8 @@ struct rounded_arith_exact: Rounding {
   T mul_up   (const T& x, const T& y) { return x * y; }
   T div_down (const T& x, const T& y) { return x / y; }
   T div_up   (const T& x, const T& y) { return x / y; }
+  T fma_down (const T& x, const T& y, const T& z) { return x * y + z; }
+  T fma_up   (const T& x, const T& y, const T& z) { return x * y + z; }
   T median   (const T& x, const T& y) { return detail::median_aux(x, y); }
   T sqrt_down(const T& x)
   { BOOST_NUMERIC_INTERVAL_using_math(sqrt); return sqrt(x); }
@@ -190,13 +201,27 @@ struct rounded_arith_std: Rounding {
   T sub_up  (const T& x, const T& y) { BOOST_UP(detail::reload_operand(x) - y); }
   T mul_up  (const T& x, const T& y) { BOOST_UP(detail::reload_operand(x) * y); }
   T div_up  (const T& x, const T& y) { BOOST_UP(detail::reload_operand(x) / y); }
+  T fma_down(const T& x, const T& y, const T& z)
+  { BOOST_DN(detail::fma_rounded(detail::reload_operand(x), y, z)); }
+  T fma_up  (const T& x, const T& y, const T& z)
+  { BOOST_UP(detail::fma_rounded(detail::reload_operand(x), y, z)); }
   T median(const T& x, const T& y) { BOOST_NR(detail::median_aux(x, y)); }
   T sqrt_down(const T& x)
   { BOOST_DN(detail::sqrt_rounded(detail::reload_operand(x))); }
   T sqrt_up  (const T& x)
   { BOOST_UP(detail::sqrt_rounded(detail::reload_operand(x))); }
-  T int_down(const T& x) { BOOST_DN(this->to_int(detail::reload_operand(x))); }
-  T int_up  (const T& x) { BOOST_UP(this->to_int(detail::reload_operand(x))); }
+  T int_down(const T& x)
+  { return int_down(x, boost::integral_constant<bool, has_exact_floor<T>::value>()); }
+  T int_down(const T& x, boost::true_type)
+  { BOOST_NUMERIC_INTERVAL_using_math(floor); return floor(x); }
+  T int_down(const T& x, boost::false_type)
+  { BOOST_DN(this->to_int(detail::reload_operand(x))); }
+  T int_up  (const T& x)
+  { return int_up(x, boost::integral_constant<bool, has_exact_floor<T>::value>()); }
+  T int_up  (const T& x, boost::true_type)
+  { BOOST_NUMERIC_INTERVAL_using_math(ceil); return ceil(x); }
+  T int_up  (const T& x, boost::false_type)
+  { BOOST_UP(this->to_int(detail::reload_operand(x))); }
 # undef BOOST_DN
 # undef BOOST_NR
 # undef BOOST_UP
@@ -243,13 +268,25 @@ struct rounded_arith_opp: Rounding {
   T sub_up  (const T& x, const T& y) { BOOST_UP(detail::reload_operand(x) - y); }
   T mul_up  (const T& x, const T& y) { BOOST_UP(detail::reload_operand(x) * y); }
   T div_up  (const T& x, const T& y) { BOOST_UP(detail::reload_operand(x) / y); }
+  T fma_down(const T& x, const T& y, const T& z)
+  { BOOST_UP_NEG(detail::fma_rounded(detail::reload_operand(x), -y, -z)); }
+  T fma_up  (const T& x, const T& y, const T& z)
+  { BOOST_UP(detail::fma_rounded(detail::reload_operand(x), y, z)); }
   T median  (const T& x, const T& y) { BOOST_NR(detail::median_aux(x, y)); }
   T sqrt_down(const T& x)
   { BOOST_DN(detail::sqrt_rounded(detail::reload_operand(x))); }
   T sqrt_up  (const T& x)
   { BOOST_UP(detail::sqrt_rounded(detail::reload_operand(x))); }
-  T int_down(const T& x) { BOOST_UP_NEG(this->to_int(-x)); }
-  T int_up  (const T& x) { BOOST_UP(this->to_int(x)); }
+  T int_down(const T& x)
+  { return int_down(x, boost::integral_constant<bool, has_exact_floor<T>::value>()); }
+  T int_down(const T& x, boost::true_type)
+  { BOOST_NUMERIC_INTERVAL_using_math(floor); return floor(x); }
+  T int_down(const T& x, boost::false_type) { BOOST_UP_NEG(this->to_int(-x)); }
+  T int_up  (const T& x)
+  { return int_up(x, boost::integral_constant<bool, has_exact_floor<T>::value>()); }
+  T int_up  (const T& x, boost::true_type)
+  { BOOST_NUMERIC_INTERVAL_using_math(ceil); return ceil(x); }
+  T int_up  (const T& x, boost::false_type) { BOOST_UP(this->to_int(x)); }
 # undef BOOST_DN
 # undef BOOST_NR
 # undef BOOST_UP

@@ -12,6 +12,8 @@
 #define BOOST_NUMERIC_INTERVAL_EXT_DECORATED_OPS_HPP
 
 #include <boost/numeric/interval/ext/decorated.hpp>
+#include <algorithm>
+#include <initializer_list>
 #include <type_traits>
 
 namespace boost {
@@ -114,8 +116,7 @@ struct stays_bounded { using always_bounded = std::true_type ; };
 struct may_overflow  { using always_bounded = std::false_type; };
 
 /*
- * The layers, one per decoration tag, each around the layer of the next weaker tag.
- * apply() raises the decoration if the condition of 5.2 holds; bound is known before running.
+ * The decoration of 5.2 for y = f(x), and the strongest one the policies promise for any x
  */
 
 namespace detail {
@@ -134,95 +135,31 @@ bool all_bounded(interval<T, Policies> const& x, X const&... y)
   return is_bounded(x) && all_bounded(y...);
 }
 
-// What Tag needs beyond the next weaker tag: always, or for given inputs x and result y.
-template<class Tag, class Domain, class Range> struct condition;
-
-template<class Domain, class Range> struct condition<def_dec_t, Domain, Range>
+template<class Domain, class Y, class... X>
+decoration local_decoration(Y const& y, X const&... x)
 {
-  using always = typename Domain::always_defined;
-  template<class Y, class... X> static bool holds(Y const& y, X const&... x)
-  { return none_empty(x...) && Domain::defined(y, x...); }
-};
+  if (!none_empty(x...) || !Domain::defined(y, x...)) return decoration::trv;
+  if (!Domain::continuous(y, x...)) return decoration::def;
+  if (!all_bounded(y, x...) || Domain::jumps(y, x...)) return decoration::dac;
+  return decoration::com;
+}
 
-template<class Domain, class Range> struct condition<dac_dec_t, Domain, Range>
-{
-  using always = typename Domain::always_continuous;
-  template<class Y, class... X> static bool holds(Y const& y, X const&... x)
-  { return Domain::continuous(y, x...); }
-};
-
-template<class Domain, class Range> struct condition<com_dec_t, Domain, Range>
-{
-  using always = typename Range::always_bounded;
-  template<class Y, class... X> static bool holds(Y const& y, X const&... x)
-  { return all_bounded(y, x...) && !Domain::jumps(y, x...); }
-};
+template<class Domain, class Range> using static_bound =
+  mp11::mp_if<typename Domain::always_defined,
+              mp11::mp_if<typename Domain::always_continuous,
+                          mp11::mp_if<typename Range::always_bounded, com_dec_t, dac_dec_t>,
+                          def_dec_t>,
+              trv_dec_t>;
 
 } // namespace detail
-
-template<class Tag, class Domain, class Range>
-struct layer: layer<typename Tag::weaker, Domain, Range>
-{
-  using base = layer<typename Tag::weaker, Domain, Range>;
-  using condition = detail::condition<Tag, Domain, Range>;
-  using bound = typename std::conditional<
-    std::is_same<typename base::bound, typename Tag::weaker>::value && condition::always::value,
-    Tag, typename base::bound>::type;
-
-  template<class T, class Policies, class... X>
-  static dec_interval<T, Policies>
-  apply(detail::function_of<interval<T, Policies>, X...> f, X const&... x)
-  {
-    dec_interval<T, Policies> r = base::apply(f, x...);
-    if (decoration_part(r) == Tag::weaker::value() &&
-        condition::holds(detail::access::bare(r), x...))
-    {
-      r = detail::access::make<any_dec_t>(detail::access::bare(r), Tag::value());
-    }
-    return r;
-  }
-};
-
-// Innermost: the existing function on bare intervals.
-template<class Domain, class Range>
-struct layer<trv_dec_t, Domain, Range>
-{
-  using bound = trv_dec_t;
-
-  template<class T, class Policies, class... X>
-  static dec_interval<T, Policies>
-  apply(detail::function_of<interval<T, Policies>, X...> f, X const&... x)
-  {
-    return detail::access::make<any_dec_t>(f(x...), decoration::trv);
-  }
-};
-
-template<class Domain, class Range> using layers = layer<com_dec_t, Domain, Range>;
 
 /*
- * decorate: runs an existing function through the layers, then applies the min-rule (5.6)
+ * decorate: runs an existing function, decorates the result, then applies the min-rule (5.6)
  */
-
-namespace detail {
-
-constexpr decoration weaker(decoration a) { return a; }
-template<class... D> constexpr decoration weaker(decoration a, decoration b, D... c)
-{
-  return weaker(b < a ? b : a, c...);
-}
-
-// Only NaI has a reason, so this is 0 for the others.
-constexpr unsigned reasons(unsigned a) { return a; }
-template<class... R> constexpr unsigned reasons(unsigned a, unsigned b, R... c)
-{
-  return reasons(a | b, c...);
-}
-
-} // namespace detail
 
 template<class T, class Policies, class Domain, class Range, class... B>
 using result = dec_interval<T, Policies,
-                            weakest<typename layers<Domain, Range>::bound, B...> >;
+                            weakest<detail::static_bound<Domain, Range>, B...> >;
 
 template<class Domain, class Range = may_overflow, class T, class Policies, class... B>
 result<T, Policies, Domain, Range, B...>
@@ -230,12 +167,16 @@ decorate(detail::bare_function<interval<T, Policies>, B...> f,
          dec_interval<T, Policies, B> const&... x)
 {
   using bound = typename result<T, Policies, Domain, Range, B...>::bound;
-  dec_interval<T, Policies> const y =
-    layers<Domain, Range>::apply(f, detail::access::bare(x)...);
-  decoration const d = detail::weaker(decoration_part(y), detail::access::dec(x)...);
+  interval<T, Policies> const y = f(detail::access::bare(x)...);
+  decoration const d = (std::min)({detail::local_decoration<Domain>(y, detail::access::bare(x)...),
+                                   detail::access::dec(x)...});
+  unsigned reason = 0; // only NaI has one
+  for (unsigned r : {0u, detail::access::reason(x)...})
+  {
+    reason |= r;
+  }
   return detail::access::make<bound>(
-    d == decoration::ill ? interval<T, Policies>::empty() : detail::access::bare(y),
-    d, detail::reasons(detail::access::reason(x)...));
+    d == decoration::ill ? interval<T, Policies>::empty() : y, d, reason);
 }
 
 /*
@@ -243,12 +184,12 @@ decorate(detail::bare_function<interval<T, Policies>, B...> f,
  */
 
 // name(x) calls the existing function f on the bare interval.
-#define BOOST_NUMERIC_INTERVAL_new_func(name, f, Domain, Range) \
-  template<class T, class Policies, class B> \
-  result<T, Policies, Domain, Range, B> \
-  name(dec_interval<T, Policies, B> const& x) \
-  { \
-    return decorate<Domain, Range>(f, x); \
+#define BOOST_NUMERIC_INTERVAL_new_func(name, f, Domain, Range)                \
+  template<class T, class Policies, class B>                                   \
+  result<T, Policies, Domain, Range, B>                                        \
+  name(dec_interval<T, Policies, B> const& x)                                  \
+  {                                                                            \
+    return decorate<Domain, Range>(f, x);                                      \
   }
 BOOST_NUMERIC_INTERVAL_new_func(operator-, numeric::operator-, continuous_everywhere, stays_bounded)
 BOOST_NUMERIC_INTERVAL_new_func(abs, numeric::abs, continuous_everywhere, stays_bounded)
@@ -284,12 +225,12 @@ BOOST_NUMERIC_INTERVAL_new_func(acosh, numeric::acosh, at_least_one, may_overflo
 BOOST_NUMERIC_INTERVAL_new_func(atanh, numeric::atanh, no_poles, may_overflow)
 #undef BOOST_NUMERIC_INTERVAL_new_func
 
-#define BOOST_NUMERIC_INTERVAL_new_func(name, f, Domain, Range) \
-  template<class T, class Policies, class B, class C> \
-  result<T, Policies, Domain, Range, B, C> \
+#define BOOST_NUMERIC_INTERVAL_new_func(name, f, Domain, Range)                \
+  template<class T, class Policies, class B, class C>                          \
+  result<T, Policies, Domain, Range, B, C>                                     \
   name(dec_interval<T, Policies, B> const& x, dec_interval<T, Policies, C> const& y) \
-  { \
-    return decorate<Domain, Range>(f, x, y); \
+  {                                                                            \
+    return decorate<Domain, Range>(f, x, y);                                   \
   }
 BOOST_NUMERIC_INTERVAL_new_func(operator+, numeric::operator+, continuous_everywhere, may_overflow)
 BOOST_NUMERIC_INTERVAL_new_func(operator-, numeric::operator-, continuous_everywhere, may_overflow)
@@ -297,9 +238,19 @@ BOOST_NUMERIC_INTERVAL_new_func(operator*, numeric::operator*, continuous_everyw
 BOOST_NUMERIC_INTERVAL_new_func(operator/, numeric::operator/, nonzero_divisor, may_overflow)
 BOOST_NUMERIC_INTERVAL_new_func(intersect, numeric::intersect, no_point_function, may_overflow)
 BOOST_NUMERIC_INTERVAL_new_func(hull, numeric::hull, no_point_function, may_overflow)
+BOOST_NUMERIC_INTERVAL_new_func(cancel_minus, numeric::cancel_minus, no_point_function, may_overflow)
+BOOST_NUMERIC_INTERVAL_new_func(cancel_plus, numeric::cancel_plus, no_point_function, may_overflow)
 BOOST_NUMERIC_INTERVAL_new_func((min), numeric::min, continuous_everywhere, stays_bounded)
 BOOST_NUMERIC_INTERVAL_new_func((max), numeric::max, continuous_everywhere, stays_bounded)
 #undef BOOST_NUMERIC_INTERVAL_new_func
+
+template<class T, class Policies, class B, class C, class D>
+result<T, Policies, continuous_everywhere, may_overflow, B, C, D>
+fma(dec_interval<T, Policies, B> const& x, dec_interval<T, Policies, C> const& y,
+    dec_interval<T, Policies, D> const& z)
+{
+  return decorate<continuous_everywhere, may_overflow>(numeric::fma, x, y, z);
+}
 
 // numeric::hull(T, T), std::min and std::max take any type; these overloads outrank them.
 template<class T, class Policies, class B>

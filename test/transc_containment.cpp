@@ -161,7 +161,7 @@ template<class I> I call(function f, I const& x)
 
 template<class I> void test()
 {
-  typedef typename I::base_type T;
+  using T = typename I::base_type;
   T const inf = std::numeric_limits<T>::infinity(), max_ = (std::numeric_limits<T>::max)();
 
   for (std::size_t i = 0; i < sizeof(table) / sizeof(table[0]); ++i)
