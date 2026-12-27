@@ -14,9 +14,13 @@ target_include_directories(boost_numeric_interval INTERFACE include)
 
 target_link_libraries(boost_numeric_interval
   INTERFACE
+    Boost::assert
     Boost::config
     Boost::detail
+    Boost::endian
     Boost::logic
+    Boost::mp11
+    Boost::throw_exception
     Boost::type_traits
 )
 

@@ -25,6 +25,18 @@ import testing ;
 import os ;
 import path ;
 import regex ;
+import-search /boost/config/checks ;
+import config : requires ;
+
+# Decorated intervals need C++11.
+local cxx11 = [ requires cxx11_decltype cxx11_template_aliases cxx11_thread_local
+  cxx11_variadic_templates ] ;
+local decorated_fail_tests ;
+for local n in 1 2 3 4 5 6 7 8 9 10 11 12
+{
+  decorated_fail_tests += [ compile-fail decorated_fail.cpp
+    : $(cxx11) <define>BOOST_NUMERIC_INTERVAL_TEST_FAIL=$(n) : decorated_fail_$(n) ] ;
+}
 
 # Each public header must compile on its own.  These compile-only tests are
 # slow and add little per configuration, so they are off by default; set the
@@ -82,6 +94,16 @@ if [ os.environ BOOST_NUMERIC_INTERVAL_TEST_SELF_CONTAINED_HEADERS ]
     [ run median.cpp ]
     [ run transc_opp.cpp ]
     [ run rounding_mode.cpp : : : [ check-target-builds /boost/architecture//power : : <build>no ] ]
+
+    [ run decorated_types.cpp : : : $(cxx11) <threading>multi ]
+    [ run decorated_ops.cpp : : : $(cxx11) ]
+    [ run decorated_functions.cpp : : : $(cxx11) ]
+    [ run decorated_interchange.cpp : : : $(cxx11) ]
+    [ run decorated_exhaustive.cpp : : : $(cxx11) ]
+    [ run decorated_exhaustive.cpp : :
+      : $(cxx11) <define>BOOST_NUMERIC_INTERVAL_TEST_BOUND_TYPE=float : decorated_exhaustive_float ]
+    [ compile decorated_fail.cpp : $(cxx11) ]
+    $(decorated_fail_tests)
 
     [ run cmp.cpp ]
     [ run cmp_exn.cpp : : : <library>/boost/logic//boost_logic ]

@@ -14,17 +14,19 @@ set(deps
 
 # Primary dependencies
 
+assert
 config
 detail
+endian
 logic
+mp11
+throw_exception
 
 # Secondary dependencies
 
 core
 preprocessor
 type_traits
-assert
-throw_exception
 )
 
 foreach(dep IN LISTS deps)

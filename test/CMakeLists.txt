@@ -63,6 +63,21 @@ foreach(n 1 2 3 4 5 6 7)
     COMPILE_DEFINITIONS BOOST_NUMERIC_INTERVAL_TEST_FAIL=${n})
 endforeach()
 
+# Decorated intervals need C++11.
+find_package(Threads REQUIRED)
+set(cxx11 cxx_alias_templates cxx_decltype cxx_thread_local cxx_variadic_templates)
+boost_test(TYPE run SOURCES decorated_types.cpp LINK_LIBRARIES Threads::Threads COMPILE_FEATURES ${cxx11})
+foreach(t ops functions interchange exhaustive)
+  boost_test(TYPE run SOURCES decorated_${t}.cpp COMPILE_FEATURES ${cxx11})
+endforeach()
+boost_test(TYPE run NAME decorated_exhaustive_float SOURCES decorated_exhaustive.cpp
+  COMPILE_DEFINITIONS BOOST_NUMERIC_INTERVAL_TEST_BOUND_TYPE=float COMPILE_FEATURES ${cxx11})
+boost_test(TYPE compile SOURCES decorated_fail.cpp COMPILE_FEATURES ${cxx11})
+foreach(n 1 2 3 4 5 6 7 8 9 10 11 12)
+  boost_test(TYPE compile-fail NAME decorated_fail_${n} SOURCES decorated_fail.cpp
+    COMPILE_DEFINITIONS BOOST_NUMERIC_INTERVAL_TEST_FAIL=${n} COMPILE_FEATURES ${cxx11})
+endforeach()
+
 # PowerPC-only regression test.
 if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(powerpc|ppc)")
   boost_test(TYPE run SOURCES rounding_mode.cpp)
